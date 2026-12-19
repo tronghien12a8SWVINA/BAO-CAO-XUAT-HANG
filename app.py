@@ -17,7 +17,7 @@ st.set_page_config(
     page_title="Korea Yarn & Shipment Report",
     page_icon=None,
     layout="wide",
-    initial_sidebar_state="auto",
+    initial_sidebar_state="collapsed",
 )
 
 # =============================================================================
@@ -294,6 +294,17 @@ st.markdown(
     }
     .block-container { padding-top: 1.4rem !important; padding-bottom: 2.4rem !important; }
 
+    /* ---------- Nút mở/đóng thanh bên (thanh bên ẩn khi không dùng) ---------- */
+    [data-testid="stExpandSidebarButton"], [data-testid="collapsedControl"] button,
+    [data-testid="stSidebarCollapseButton"] button {
+        background: linear-gradient(135deg, #1D4ED8, #06B6D4) !important;
+        color: #FFFFFF !important; border-radius: 12px !important;
+        box-shadow: 0 6px 14px rgba(29,78,216,0.30);
+    }
+    [data-testid="stExpandSidebarButton"] svg, [data-testid="collapsedControl"] svg,
+    [data-testid="stSidebarCollapseButton"] svg { color: #FFFFFF !important; fill: #FFFFFF !important; }
+    [data-testid="stExpandSidebarButton"]:hover { filter: brightness(1.1); }
+
     /* ---------- Sidebar ---------- */
     section[data-testid="stSidebar"] {
         background: linear-gradient(180deg, #E3EEFF 0%, #EEF6FF 55%, #F4EEFF 100%);
@@ -345,7 +356,7 @@ st.markdown(
 
     /* ---------- Thẻ KPI ---------- */
     .kpi-card {
-        position: relative; overflow: hidden; text-align: center;
+        position: relative; overflow: hidden; text-align: center; container-type: inline-size;
         background: linear-gradient(135deg, var(--c1), var(--c2));
         border-radius: 18px; padding: 18px 12px 16px 12px; color: #FFFFFF; height: 100%;
         box-shadow: 0 8px 20px -6px var(--c1);
@@ -361,27 +372,30 @@ st.markdown(
         font-size: 13.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px;
         color: rgba(255,255,255,0.92); display: block; margin-bottom: 6px;
     }
-    .kpi-value { font-size: 34px; font-weight: 900; color: #FFFFFF; line-height: 1.15; margin-bottom: 4px; }
+    .kpi-value { font-size: clamp(17px, 13cqw, 34px); font-weight: 900; color: #FFFFFF; line-height: 1.15; margin-bottom: 4px; white-space: nowrap; }
     .kpi-unit { font-size: 16px; font-weight: 700; color: rgba(255,255,255,0.88); margin-left: 5px; }
     .kpi-sub { font-size: 13px; color: rgba(255,255,255,0.88); margin-top: 3px; }
 
     /* ---------- Tabs ---------- */
-    .stTabs [data-baseweb="tab-list"] {
+    .stTabs [data-baseweb="tab-list"], [data-testid="stTabs"] [role="tablist"] {
         gap: 8px; background: #FFFFFF; padding: 7px; border-radius: 16px;
         border: 1px solid #D6E4FA; box-shadow: 0 4px 12px rgba(30,64,175,0.08);
         overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; justify-content: center;
     }
-    .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar { display: none; }
-    .stTabs [data-baseweb="tab"] {
+    .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar, [data-testid="stTabs"] [role="tablist"]::-webkit-scrollbar { display: none; }
+    .stTabs [data-baseweb="tab"], [data-testid="stTabs"] [role="tab"] {
         border-radius: 11px; padding: 11px 24px; font-weight: 800; font-size: 15.5px;
         letter-spacing: 0.4px; color: #475569; height: auto; white-space: nowrap; background: transparent;
     }
-    .stTabs [data-baseweb="tab"]:hover { background: #EAF2FF; color: #1D4ED8; }
-    .stTabs [aria-selected="true"] {
+    .stTabs [data-baseweb="tab"]:hover, [data-testid="stTabs"] [role="tab"]:hover { background: #EAF2FF; color: #1D4ED8; }
+    .stTabs [aria-selected="true"], [data-testid="stTabs"] [role="tab"][aria-selected="true"] {
         background: linear-gradient(135deg, #1D4ED8, #06B6D4) !important;
         color: #FFFFFF !important; box-shadow: 0 6px 14px rgba(29,78,216,0.30);
     }
-    .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none; }
+    .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"],
+    [data-testid="stTabs"] [data-baseweb="tab-highlight"], [data-testid="stTabs"] [data-baseweb="tab-border"],
+    [data-testid="stTabs"] [role="tablist"] > :not([role="tab"]) { display: none !important; }
+    [data-testid="stTabs"] [role="tab"] p { font-size: 15.5px; font-weight: 800; color: inherit; margin: 0; }
 
     /* ---------- Khung trắng ---------- */
     div[data-testid="stVerticalBlockBorderWrapper"] {
@@ -389,7 +403,11 @@ st.markdown(
         border: 1px solid #D6E4FA !important; box-shadow: 0 6px 18px rgba(30,64,175,0.07);
         padding: 14px 16px !important;
     }
-    div[data-testid="stVerticalBlockBorderWrapper"] h4 {
+    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] h4) {
+        background-color: #FFFFFF; border-radius: 18px !important; border: 1px solid #D6E4FA !important;
+        box-shadow: 0 6px 18px rgba(30,64,175,0.07); padding: 14px 16px !important;
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"] h4, .stApp h4 {
         text-align: center; font-size: 19px !important; font-weight: 900 !important;
         color: #1E3A8A; padding: 0 0 12px 0 !important; margin-bottom: 8px; line-height: 1.25;
         background: linear-gradient(90deg, #1D4ED8, #06B6D4) bottom center / 64px 4px no-repeat;
