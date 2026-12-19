@@ -3,6 +3,7 @@ import pandas as pd
 import plotly.express as px
 import io
 import html
+import numbers
 import os
 import re
 import hashlib
@@ -10,306 +11,500 @@ import calendar
 import urllib.request
 import urllib.error
 from datetime import date, datetime, timedelta
-from openpyxl.styles import PatternFill, Font
+from openpyxl.styles import PatternFill, Font, Alignment
 
 st.set_page_config(
-    page_title="Báo Cáo Xuất Hàng & Sử Dụng Sợi Korea",
+    page_title="Korea Yarn & Shipment Report",
     page_icon=None,
     layout="wide",
     initial_sidebar_state="auto",
 )
 
 # =============================================================================
-# GIAO DIỆN & CSS CHUYÊN NGHIỆP (EXECUTIVE BI DASHBOARD)
+# ĐA NGÔN NGỮ: TIẾNG VIỆT / ENGLISH / 한국어
+# =============================================================================
+LANGS = {"vi": "Tiếng Việt", "en": "English", "ko": "한국어"}
+
+
+def _t(vi, en, ko):
+    return {"vi": vi, "en": en, "ko": ko}
+
+
+TR = {
+    "lang_label": _t("Ngôn ngữ", "Language", "언어"),
+    "src_header": _t("Nguồn dữ liệu", "Data source", "데이터 소스"),
+    "src_gs": _t("Google Sheets (Tự động cập nhật)", "Google Sheets (auto-sync)", "Google Sheets (자동 동기화)"),
+    "src_xlsx": _t("Tải file Excel (.xlsx)", "Upload Excel file (.xlsx)", "Excel 파일 업로드 (.xlsx)"),
+    "gs_link": _t("Link Google Sheets", "Google Sheets link", "Google Sheets 링크"),
+    "gs_help": _t(
+        "Mở Google Sheets → Chia sẻ → 'Bất kỳ ai có đường liên kết' (Người xem) rồi dán link vào đây.",
+        "Open Google Sheets → Share → 'Anyone with the link' (Viewer), then paste the link here.",
+        "Google Sheets 열기 → 공유 → '링크가 있는 모든 사용자'(뷰어) 설정 후 링크를 붙여넣으세요.",
+    ),
+    "btn_save": _t("Lưu link", "Save link", "링크 저장"),
+    "saved_ok": _t("Đã lưu link mặc định!", "Default link saved!", "기본 링크가 저장되었습니다!"),
+    "btn_refresh": _t("Làm mới ngay", "Refresh now", "지금 새로고침"),
+    "auto_label": _t("Tự động kiểm tra file gốc đổi", "Auto-check source for changes", "원본 변경 자동 확인"),
+    "auto_30": _t("Mỗi 30 giây", "Every 30 seconds", "30초마다"),
+    "auto_60": _t("Mỗi 1 phút", "Every 1 minute", "1분마다"),
+    "auto_300": _t("Mỗi 5 phút", "Every 5 minutes", "5분마다"),
+    "auto_0": _t("Tắt (chỉ làm mới thủ công)", "Off (manual refresh only)", "끄기 (수동 새로고침만)"),
+    "syncing": _t("Đang đồng bộ dữ liệu từ Google Sheets...", "Syncing data from Google Sheets...", "Google Sheets에서 데이터 동기화 중..."),
+    "connected": _t(
+        "Đã kết nối Google Sheets • Cập nhật: **{t}**",
+        "Connected to Google Sheets • Updated: **{t}**",
+        "Google Sheets 연결됨 • 업데이트: **{t}**",
+    ),
+    "err_perm": _t(
+        "Không thể đọc file từ Google Sheets. Vui lòng bật quyền chia sẻ 'Bất kỳ ai có đường liên kết -> Người xem' cho file này.",
+        "Cannot read the file from Google Sheets. Please enable sharing 'Anyone with the link -> Viewer' for this file.",
+        "Google Sheets 파일을 읽을 수 없습니다. '링크가 있는 모든 사용자 -> 뷰어' 공유를 켜 주세요.",
+    ),
+    "err_http": _t(
+        "Lỗi truy cập Google Sheets (HTTP {code}). Hãy kiểm tra lại link và quyền chia sẻ.",
+        "Google Sheets access error (HTTP {code}). Please check the link and sharing permission.",
+        "Google Sheets 접근 오류 (HTTP {code}). 링크와 공유 권한을 확인하세요.",
+    ),
+    "err_load": _t(
+        "Không thể tải dữ liệu từ Google Sheets: {ex}",
+        "Unable to load data from Google Sheets: {ex}",
+        "Google Sheets에서 데이터를 불러올 수 없습니다: {ex}",
+    ),
+    "warn_link": _t("Link Google Sheets chưa đúng định dạng.", "The Google Sheets link format is invalid.", "Google Sheets 링크 형식이 올바르지 않습니다."),
+    "upload_label": _t("Chọn file Excel (.xlsx)", "Choose Excel file (.xlsx)", "Excel 파일 선택 (.xlsx)"),
+    "sheet_label": _t("Chọn Sheet", "Select sheet", "시트 선택"),
+    "period_header": _t("Kỳ báo cáo", "Reporting period", "보고 기간"),
+    "month_label": _t("Chọn tháng cần báo cáo", "Select reporting month", "보고 월 선택"),
+    "date_from": _t("Từ ngày", "From date", "시작일"),
+    "date_to": _t("Đến ngày", "To date", "종료일"),
+    "no_daily": _t(
+        "Chưa có dữ liệu xuất theo ngày trong tháng {m}.",
+        "No daily shipment data for {m} yet.",
+        "{m}의 일별 출하 데이터가 아직 없습니다.",
+    ),
+    "filter_header": _t("Bộ lọc sản phẩm", "Product filters", "제품 필터"),
+    "f_items": _t("Tên sản phẩm (chọn nhiều)", "Item name (multi-select)", "품명 (다중 선택)"),
+    "f_items_ph": _t("Chọn một hoặc nhiều sản phẩm...", "Choose one or more items...", "품목을 하나 이상 선택..."),
+    "f_colors": _t("Màu sắc (chọn nhiều)", "Color (multi-select)", "색상 (다중 선택)"),
+    "f_colors_ph": _t("Chọn một hoặc nhiều màu...", "Choose one or more colors...", "색상을 하나 이상 선택..."),
+    "f_pct": _t("Lọc Tỷ lệ % (Từ → Đến)", "Filter Rate % (From → To)", "달성률 % 필터 (시작 → 끝)"),
+    "from_pct": _t("Từ (%)", "From (%)", "시작 (%)"),
+    "to_pct": _t("Đến (%)", "To (%)", "끝 (%)"),
+    "incl_dash": _t("Bao gồm dòng Tỷ lệ '-'", "Include rows with Rate '-'", "달성률 '-' 행 포함"),
+    "f_need": _t("Lọc ODER CẦN XUẤT", "Filter ORDER TO SHIP", "출하 필요 수량 필터"),
+    "need_cond": _t("Điều kiện Order cần xuất", "Order-to-ship condition", "출하 필요 조건"),
+    "need_all": _t("Tất cả", "All", "전체"),
+    "need_pos": _t("Cần xuất (> 0)", "Needs shipping (> 0)", "출하 필요 (> 0)"),
+    "need_neg": _t("Không cần xuất / Đã dư (<= 0)", "No need / Over-shipped (<= 0)", "출하 불필요 / 초과 (<= 0)"),
+    "need_range": _t("Lọc theo khoảng (Từ → Đến)", "Filter by range (From → To)", "범위 필터 (시작 → 끝)"),
+    "from_pcs": _t("Từ (pcs)", "From (pcs)", "시작 (pcs)"),
+    "to_pcs": _t("Đến (pcs)", "To (pcs)", "끝 (pcs)"),
+    "header_title": _t("BÁO CÁO XUẤT HÀNG & SỬ DỤNG SỢI KOREA", "KOREA SHIPMENT & YARN USAGE REPORT", "한국 출하 및 원사 사용 보고서"),
+    "header_sub": _t(
+        "Hệ thống theo dõi tiến độ xuất hàng, tồn dư container & định mức sợi theo tháng",
+        "Monthly tracking of shipment progress, remaining containers and yarn requirements",
+        "월별 출하 진행률, 잔여 컨테이너 및 원사 소요량 관리 시스템",
+    ),
+    "period_badge": _t("Kỳ báo cáo: {m}  |  {p}", "Period: {m}  |  {p}", "보고 기간: {m}  |  {p}"),
+    "tab_export": _t("BÁO CÁO XUẤT HÀNG", "SHIPMENT REPORT", "출하 보고서"),
+    "tab_yarn": _t("BÁO CÁO TÌNH HÌNH SỬ DỤNG SỢI", "YARN USAGE REPORT", "원사 사용 보고서"),
+    "kick_overview": _t(
+        "Tổng quan tiến độ xuất hàng — Tháng {m}",
+        "Shipment progress overview — {m}",
+        "출하 진행 현황 — {m}",
+    ),
+    "kpi_need": _t("ODER CẦN XUẤT", "ORDER TO SHIP", "출하 필요 수량"),
+    "kpi_need_sub": _t("Order gốc: {n} pcs", "Original order: {n} pcs", "원 오더: {n} pcs"),
+    "kpi_exp": _t("THỰC XUẤT", "SHIPPED", "실제 출하"),
+    "kpi_exp_sub": _t("Kỳ {p}", "Period {p}", "기간 {p}"),
+    "kpi_rem": _t("REMAIN TỔNG", "TOTAL REMAIN", "총 잔량"),
+    "kpi_rem_sub": _t(
+        "Chỉ cộng mã còn thiếu (REMAIN > 0)",
+        "Only items still short (REMAIN > 0)",
+        "부족 품목만 합산 (REMAIN > 0)",
+    ),
+    "kpi_rate": _t("TỶ LỆ HOÀN THÀNH", "COMPLETION RATE", "달성률"),
+    "kpi_rate_sub": _t("1 - (Remain / Order tháng)", "1 - (Remain / Monthly order)", "1 - (잔량 / 월 오더)"),
+    "kick_remain": _t(
+        "Phân tích tồn dư cần xuất thêm (REMAIN > 0) — Tháng {m}",
+        "Remaining quantity to ship (REMAIN > 0) — {m}",
+        "추가 출하 필요 잔량 분석 (REMAIN > 0) — {m}",
+    ),
+    "kpi_rem_qty": _t("ODER REMAIN {m}", "REMAIN ORDER {m}", "잔여 오더 {m}"),
+    "kpi_rem_qty_sub": _t("Tổng {n} mã còn thiếu", "{n} items still short", "부족 품목 {n}개"),
+    "kpi_rem_kg": _t("KHỐI LƯỢNG ODER REMAIN {m}", "REMAIN ORDER WEIGHT {m}", "잔여 오더 중량 {m}"),
+    "kpi_rem_kg_sub": _t("Quy đổi theo Weight (kg/pcs)", "Converted by Weight (kg/pcs)", "중량(kg/pcs) 기준 환산"),
+    "kpi_cont": _t("SỐ LƯỢNG CONT REMAIN", "REMAINING CONTAINERS", "잔여 컨테이너 수"),
+    "kpi_cont_sub": _t("Định mức 6,000 kg / cont", "Standard 6,000 kg / container", "기준 6,000 kg / 컨테이너"),
+    "chart_total": _t("Biểu đồ tổng tiến độ", "Overall progress", "전체 진행률"),
+    "pie_done": _t("Thực xuất", "Shipped", "출하 완료"),
+    "pie_missing": _t("Còn thiếu", "Remaining", "미출하"),
+    "pie_state": _t("Trạng thái", "Status", "상태"),
+    "pie_qty": _t("Số lượng", "Quantity", "수량"),
+    "pie_center": _t("ĐÃ XUẤT / CẦN XUẤT", "SHIPPED / REQUIRED", "출하 / 필요"),
+    "no_chart": _t("Chưa có số liệu để vẽ biểu đồ tổng.", "No data available for the chart.", "차트를 그릴 데이터가 없습니다."),
+    "tbl_title": _t("Bảng tiến độ xuất hàng", "Shipment progress table", "출하 진행 현황표"),
+    "mode_remain": _t("ODER REMAIN (REMAIN > 0)", "REMAIN ORDERS (REMAIN > 0)", "잔여 오더 (REMAIN > 0)"),
+    "mode_over": _t("ODER OVER (REMAIN < 0)", "OVER-SHIPPED (REMAIN < 0)", "초과 출하 (REMAIN < 0)"),
+    "mode_all": _t("TẤT CẢ DỮ LIỆU", "ALL DATA", "전체 데이터"),
+    "view_table": _t("Bảng", "Table", "표"),
+    "view_card": _t("Thẻ", "Cards", "카드"),
+    "legend_gray": _t("Xám nhạt: Tỷ lệ '-' (≤ 0% hoặc Order = 0)", "Light gray: Rate '-' (≤ 0% or Order = 0)", "연회색: 달성률 '-' (≤ 0% 또는 오더 = 0)"),
+    "legend_pink": _t("Hồng nhạt: 0% < Tỷ lệ % ≤ 100%", "Light pink: 0% < Rate % ≤ 100%", "연분홍: 0% < 달성률 % ≤ 100%"),
+    "legend_blue": _t("Xanh da trời nhạt: Tỷ lệ % > 100%", "Light blue: Rate % > 100%", "연하늘: 달성률 % > 100%"),
+    "col_erp": _t("MÃ ERP", "ERP CODE", "ERP 코드"),
+    "col_item": _t("TÊN HÀNG", "ITEM NAME", "품명"),
+    "col_color": _t("MÀU SẮC", "COLOR", "색상"),
+    "col_prev": _t("ODER REMAIN THÁNG TRƯỚC", "PREV. MONTH REMAIN", "전월 잔량"),
+    "col_order": _t("ODER THÁNG NÀY", "THIS MONTH ORDER", "당월 오더"),
+    "col_need": _t("ODER CẦN XUẤT", "ORDER TO SHIP", "출하 필요 수량"),
+    "col_exp": _t("THỰC XUẤT", "SHIPPED", "실제 출하"),
+    "col_rem": _t("REMAIN", "REMAIN", "잔량"),
+    "col_pct": _t("Tỷ lệ %", "Rate %", "달성률 %"),
+    "total_label": _t("TỔNG CỘNG", "TOTAL", "합계"),
+    "total_items": _t("({n} mã)", "({n} items)", "({n}개 품목)"),
+    "s_prev": _t("Remain tháng trước", "Prev. month remain", "전월 잔량"),
+    "s_order": _t("Order tháng này", "This month order", "당월 오더"),
+    "s_need": _t("Order cần xuất", "Order to ship", "출하 필요"),
+    "s_exp": _t("Thực xuất", "Shipped", "출하"),
+    "s_rem": _t("Remain", "Remain", "잔량"),
+    "s_rate": _t("Tỷ lệ", "Rate", "달성률"),
+    "note_remain": _t(
+        "Cột REMAIN ở dòng tổng chỉ cộng các giá trị dương (đã loại bỏ giá trị âm).",
+        "The REMAIN total only adds positive values (negative values excluded).",
+        "합계의 잔량은 양수 값만 합산합니다 (음수 제외).",
+    ),
+    "card_need": _t("Cần xuất", "To ship", "출하 필요"),
+    "card_exp": _t("Thực xuất", "Shipped", "출하"),
+    "card_rem": _t("Remain", "Remain", "잔량"),
+    "cards_more": _t(
+        "Hiển thị {a}/{b} mã đầu tiên. Dùng bộ lọc hoặc chuyển sang chế độ Bảng để xem đầy đủ.",
+        "Showing the first {a}/{b} items. Use filters or switch to Table view to see all.",
+        "처음 {a}/{b}개 품목만 표시합니다. 필터를 사용하거나 표 보기로 전환하세요.",
+    ),
+    "cards_empty": _t("Không có mã hàng nào phù hợp bộ lọc.", "No items match the filters.", "필터에 맞는 품목이 없습니다."),
+    "special_title": _t("Quy trình đặc biệt", "Special processes", "특수 공정"),
+    "days_left": _t(
+        "Từ <b>{d}</b> đến hết <b>{m}</b> (trừ CN & lễ): <b>{n} ngày</b>",
+        "From <b>{d}</b> to end of <b>{m}</b> (excl. Sundays & holidays): <b>{n} days</b>",
+        "<b>{d}</b>부터 <b>{m}</b> 말까지 (일요일·공휴일 제외): <b>{n}일</b>",
+    ),
+    "month_over": _t(
+        "Tháng <b>{m}</b> đã kết thúc (<b>0 ngày</b> còn lại)",
+        "<b>{m}</b> has ended (<b>0 days</b> left)",
+        "<b>{m}</b> 종료 (잔여 <b>0일</b>)",
+    ),
+    "no_special_col": _t(
+        "Không tìm thấy cột **QUY TRÌNH ĐẶC BIỆT** trong file Excel.",
+        "Column **SPECIAL PROCESS (QUY TRÌNH ĐẶC BIỆT)** not found in the Excel file.",
+        "Excel 파일에서 **특수 공정 (QUY TRÌNH ĐẶC BIỆT)** 열을 찾을 수 없습니다.",
+    ),
+    "sp_col": _t("QUY TRÌNH ĐẶC BIỆT", "SPECIAL PROCESS", "특수 공정"),
+    "sp_order": _t("ODER THÁNG NÀY", "THIS MONTH ORDER", "당월 오더"),
+    "sp_remain": _t("TỔNG REMAIN", "TOTAL REMAIN", "총 잔량"),
+    "sp_avg": _t("TRUNG BÌNH (pcs/ngày)", "AVG (pcs/day)", "일평균 (pcs/일)"),
+    "dl_export": _t(
+        "Tải xuống báo cáo xuất hàng tháng {m} (.xlsx)",
+        "Download shipment report {m} (.xlsx)",
+        "{m} 출하 보고서 다운로드 (.xlsx)",
+    ),
+    "weight_label": _t("Định mức trọng lượng (kg/pcs)", "Weight basis (kg/pcs)", "중량 기준 (kg/pcs)"),
+    "w_fabric": _t("Fabric Weight (Trọng lượng sợi mộc)", "Fabric Weight (greige yarn weight)", "Fabric Weight (원단 중량)"),
+    "w_finish": _t("Weight (Trọng lượng thành phẩm)", "Weight (finished product weight)", "Weight (완제품 중량)"),
+    "qty_label": _t("Cơ sở tính lượng sợi cần dùng", "Basis for yarn requirement", "소요 원사량 산정 기준"),
+    "q_need": _t("Theo ODER CẦN XUẤT (chỉ tính mã > 0)", "By ORDER TO SHIP (items > 0 only)", "출하 필요 수량 기준 (0 초과 품목만)"),
+    "q_order": _t("Theo ODER THÁNG NÀY (Order gốc)", "By THIS MONTH ORDER (original)", "당월 오더 기준 (원 오더)"),
+    "yarn_filter": _t("Lọc theo loại sợi (chọn nhiều)", "Filter by yarn type (multi-select)", "원사 종류 필터 (다중 선택)"),
+    "yarn_ph": _t("Tất cả loại sợi...", "All yarn types...", "모든 원사 종류..."),
+    "yk_need": _t("TỔNG SỢI CẦN DÙNG", "TOTAL YARN REQUIRED", "총 소요 원사"),
+    "yk_need_sub": _t("Tháng {m} ({w})", "{m} ({w})", "{m} ({w})"),
+    "yk_used": _t("SỢI ĐÃ XUẤT TRONG KỲ", "YARN SHIPPED IN PERIOD", "기간 내 출고 원사"),
+    "yk_rem": _t("SỢI CÒN CẦN THÊM", "YARN STILL NEEDED", "추가 필요 원사"),
+    "yk_rem_sub": _t("Cần chuẩn bị sản xuất", "To prepare for production", "생산 준비 필요"),
+    "yk_rate": _t("TỶ LỆ ĐÃ DÙNG", "USAGE RATE", "사용률"),
+    "yk_rate_sub": _t("Sợi đã xuất / Tổng cần dùng", "Yarn shipped / Total required", "출고 원사 / 총 소요량"),
+    "yarn_detail": _t(
+        "Chi tiết nhu cầu sợi theo từng loại — Tháng {m}",
+        "Yarn demand by type — {m}",
+        "원사 종류별 소요량 — {m}",
+    ),
+    "yc_type": _t("LOẠI SỢI", "YARN TYPE", "원사 종류"),
+    "yc_items": _t("Số mã hàng", "Items", "품목 수"),
+    "yc_qty": _t("SL cần sản xuất (pcs)", "Qty to produce (pcs)", "생산 필요 수량 (pcs)"),
+    "yc_shipped": _t("SL thực xuất (pcs)", "Qty shipped (pcs)", "출하 수량 (pcs)"),
+    "yc_need_kg": _t("Sợi cần dùng (kg)", "Yarn required (kg)", "소요 원사 (kg)"),
+    "yc_used_kg": _t("Sợi đã xuất (kg)", "Yarn shipped (kg)", "출고 원사 (kg)"),
+    "yc_rem_kg": _t("Sợi còn cần (kg)", "Yarn remaining (kg)", "잔여 원사 (kg)"),
+    "yc_share": _t("Tỷ trọng (%)", "Share (%)", "비중 (%)"),
+    "yarn_share_title": _t("Tỷ trọng từng loại sợi ({m})", "Yarn share by type ({m})", "원사 종류별 비중 ({m})"),
+    "pie_center_kg": _t("kg cần dùng", "kg required", "kg 소요"),
+    "no_yarn": _t("Không có nhu cầu sợi trong tháng này.", "No yarn demand this month.", "이번 달 원사 소요량이 없습니다."),
+    "monthly_title": _t(
+        "Tổng hợp lượng sợi cần dùng theo từng tháng (kg)",
+        "Monthly yarn requirement (kg)",
+        "월별 소요 원사량 (kg)",
+    ),
+    "month_col": _t("THÁNG", "MONTH", "월"),
+    "total_kg_col": _t("TỔNG CỘNG (kg)", "TOTAL (kg)", "합계 (kg)"),
+    "dl_yarn": _t("Tải xuống báo cáo sử dụng sợi (.xlsx)", "Download yarn usage report (.xlsx)", "원사 사용 보고서 다운로드 (.xlsx)"),
+    "welcome_sub": _t(
+        "Dán link Google Sheets hoặc tải lên file Excel ở thanh bên trái để bắt đầu xem báo cáo",
+        "Paste a Google Sheets link or upload an Excel file in the sidebar to start viewing the report",
+        "사이드바에 Google Sheets 링크를 붙여넣거나 Excel 파일을 업로드하여 보고서를 시작하세요",
+    ),
+    "welcome_info": _t(
+        "Dán **Link Google Sheets** (đã bật chia sẻ *Bất kỳ ai có đường liên kết -> Người xem*) hoặc chọn chế độ **Tải file Excel (.xlsx)** ở thanh bên trái.",
+        "Paste a **Google Sheets link** (sharing set to *Anyone with the link -> Viewer*) or choose **Upload Excel file (.xlsx)** in the sidebar.",
+        "사이드바에서 **Google Sheets 링크**(공유: *링크가 있는 모든 사용자 -> 뷰어*)를 붙여넣거나 **Excel 파일 업로드 (.xlsx)**를 선택하세요.",
+    ),
+}
+
+LANG = "vi"
+
+
+def t(key, **kw):
+    s = TR[key].get(LANG) or TR[key]["vi"]
+    return s.format(**kw) if kw else s
+
+
+# Tên cột nội bộ (giữ nguyên để tính toán) -> khóa dịch hiển thị
+COLKEY = {
+    "MÃ ERP": "col_erp",
+    "TÊN HÀNG": "col_item",
+    "MÀU SẮC": "col_color",
+    "ODER REMAIN THÁNG TRƯỚC": "col_prev",
+    "ODER THÁNG NÀY": "col_order",
+    "ODER CẦN XUẤT": "col_need",
+    "THỰC XUẤT": "col_exp",
+    "REMAIN": "col_rem",
+    "Tỷ lệ %": "col_pct",
+}
+TOTAL_MARK = "TỔNG CỘNG"
+
+# =============================================================================
+# GIAO DIỆN & CSS (EXECUTIVE BI DASHBOARD - BẢNG MÀU TƯƠI SÁNG)
 # =============================================================================
 st.markdown(
     """
     <style>
-    /* Nền tổng thể dịu mắt để các thẻ trắng nổi bật */
+    html, body, [class*="st-"], .stMarkdown, label, p { font-size: 16px; }
     .stApp {
-        background-color: #F4F7FB;
+        background: linear-gradient(180deg, #EAF2FF 0%, #F6F9FF 38%, #FFF8EE 100%);
+        background-attachment: fixed;
     }
-    .block-container {
-        padding-top: 1.5rem !important;
-        padding-bottom: 2rem !important;
-    }
+    .block-container { padding-top: 1.4rem !important; padding-bottom: 2.4rem !important; }
 
-    /* Banner tiêu đề chính */
+    /* ---------- Sidebar ---------- */
+    section[data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #E3EEFF 0%, #EEF6FF 55%, #F4EEFF 100%);
+        border-right: 1px solid #C7D9F5;
+    }
+    section[data-testid="stSidebar"] h2,
+    section[data-testid="stSidebar"] h3 {
+        color: #1E3A8A; font-weight: 800; font-size: 19px;
+        padding-bottom: 4px; border-bottom: 3px solid #38BDF8; display: inline-block;
+    }
+    section[data-testid="stSidebar"] label p { font-size: 15px; font-weight: 600; color: #1E293B; }
+
+    /* ---------- Banner ---------- */
     .dashboard-header {
-        background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 65%, #3B82F6 100%);
-        padding: 20px 26px;
-        border-radius: 14px;
-        color: #FFFFFF;
-        margin-bottom: 18px;
-        box-shadow: 0 4px 14px rgba(30, 58, 138, 0.16);
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 12px;
+        position: relative; overflow: hidden;
+        background: linear-gradient(120deg, #0B1F5C 0%, #1D4ED8 48%, #06B6D4 100%);
+        padding: 26px 28px; border-radius: 20px; color: #FFFFFF; margin-bottom: 20px;
+        box-shadow: 0 10px 28px rgba(29, 78, 216, 0.28);
+        display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
     }
-    .dashboard-title {
-        font-size: 24px;
-        font-weight: 800;
-        letter-spacing: 0.4px;
-        margin: 0;
-        color: #FFFFFF;
+    .dashboard-header::before {
+        content: ""; position: absolute; right: -60px; top: -80px; width: 260px; height: 260px;
+        border-radius: 50%; background: rgba(255,255,255,0.10);
     }
-    .dashboard-subtitle {
-        font-size: 13.5px;
-        color: #DBEAFE;
-        margin-top: 4px;
+    .dashboard-header::after {
+        content: ""; position: absolute; left: -50px; bottom: -90px; width: 220px; height: 220px;
+        border-radius: 50%; background: rgba(251,191,36,0.20);
     }
+    .dashboard-header > * { position: relative; z-index: 1; }
+    .dashboard-title { font-size: 30px; font-weight: 900; letter-spacing: 0.6px; margin: 0; color: #FFFFFF; line-height: 1.2; }
+    .dashboard-subtitle { font-size: 16px; color: #DBF4FF; margin-top: 4px; }
     .period-badge {
-        background: rgba(255, 255, 255, 0.16);
-        border: 1px solid rgba(255, 255, 255, 0.35);
-        padding: 8px 14px;
-        border-radius: 999px;
-        font-size: 13px;
-        font-weight: 600;
-        color: #FFFFFF;
+        background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.55);
+        padding: 9px 20px; border-radius: 999px; font-size: 15px; font-weight: 700; color: #FFFFFF;
         backdrop-filter: blur(4px);
     }
 
-    /* Nhãn phân nhóm KPI */
+    /* ---------- Nhãn nhóm ---------- */
     .section-kicker {
-        font-size: 12px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.8px;
-        color: #475569;
-        margin: 4px 0 10px 0;
-        padding-left: 10px;
-        border-left: 4px solid #2563EB;
-        line-height: 1.2;
+        display: flex; align-items: center; justify-content: center; gap: 14px;
+        font-size: 14.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.9px;
+        color: #1E3A8A; margin: 6px 0 12px 0; text-align: center;
     }
+    .section-kicker::before, .section-kicker::after {
+        content: ""; flex: 1; height: 3px; border-radius: 3px;
+        background: linear-gradient(90deg, transparent, #38BDF8);
+    }
+    .section-kicker::after { background: linear-gradient(90deg, #38BDF8, transparent); }
 
-    /* Thẻ KPI khoa học */
+    /* ---------- Thẻ KPI ---------- */
     .kpi-card {
-        background: #FFFFFF;
-        border-radius: 12px;
-        padding: 14px 16px;
-        border: 1px solid #E2E8F0;
-        border-top: 4px solid var(--accent, #2563EB);
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        position: relative; overflow: hidden; text-align: center;
+        background: linear-gradient(135deg, var(--c1), var(--c2));
+        border-radius: 18px; padding: 18px 12px 16px 12px; color: #FFFFFF; height: 100%;
+        box-shadow: 0 8px 20px -6px var(--c1);
         transition: transform 0.15s ease, box-shadow 0.15s ease;
-        height: 100%;
     }
-    .kpi-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+    .kpi-card::after {
+        content: ""; position: absolute; right: -28px; top: -28px; width: 110px; height: 110px;
+        border-radius: 50%; background: rgba(255,255,255,0.16);
     }
-    .kpi-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 6px;
-    }
+    .kpi-card:hover { transform: translateY(-3px); box-shadow: 0 14px 26px -8px var(--c1); }
+    .kpi-card > * { position: relative; z-index: 1; }
     .kpi-label {
-        font-size: 11.5px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.4px;
-        color: #64748B;
+        font-size: 13.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px;
+        color: rgba(255,255,255,0.92); display: block; margin-bottom: 6px;
     }
-    .kpi-icon {
-        font-size: 16px;
-        background: var(--icon-bg, #EFF6FF);
-        width: 28px;
-        height: 28px;
-        border-radius: 8px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-    .kpi-value {
-        font-size: 24px;
-        font-weight: 800;
-        color: #0F172A;
-        line-height: 1.2;
-        margin-bottom: 2px;
-    }
-    .kpi-unit {
-        font-size: 13px;
-        font-weight: 600;
-        color: #64748B;
-        margin-left: 3px;
-    }
-    .kpi-sub {
-        font-size: 11.5px;
-        color: #94A3B8;
-        margin-top: 2px;
-    }
+    .kpi-value { font-size: 34px; font-weight: 900; color: #FFFFFF; line-height: 1.15; margin-bottom: 4px; }
+    .kpi-unit { font-size: 16px; font-weight: 700; color: rgba(255,255,255,0.88); margin-left: 5px; }
+    .kpi-sub { font-size: 13px; color: rgba(255,255,255,0.88); margin-top: 3px; }
 
-    /* Tabs kiểu gạch chân */
+    /* ---------- Tabs ---------- */
     .stTabs [data-baseweb="tab-list"] {
-        gap: 6px;
-        background: transparent;
-        padding: 0;
-        border: none;
-        border-bottom: 2px solid #E2E8F0;
-        box-shadow: none;
-    }
-    .stTabs [data-baseweb="tab"] {
-        background: transparent;
-        border-radius: 8px 8px 0 0;
-        padding: 12px 22px;
-        font-weight: 700;
-        font-size: 14px;
-        letter-spacing: 0.4px;
-        color: #64748B;
-        height: auto;
-    }
-    .stTabs [data-baseweb="tab"]:hover { color: #1E3A8A; background: #EAF1FB; }
-    .stTabs [aria-selected="true"] {
-        color: #1E3A8A !important;
-        background: #FFFFFF !important;
-        box-shadow: inset 0 3px 0 #2563EB;
-    }
-    .stTabs [data-baseweb="tab-highlight"] { background-color: #2563EB !important; height: 3px !important; }
-    .stTabs [data-baseweb="tab-border"] { display: none; }
-
-    /* Ô màu trong chú giải */
-    .sw {
-        display: inline-block; width: 10px; height: 10px; border-radius: 3px;
-        margin-right: 6px; vertical-align: -1px;
-    }
-
-    /* Container trắng cho bảng & biểu đồ */
-    div[data-testid="stVerticalBlockBorderWrapper"] {
-        background-color: #FFFFFF;
-        border-radius: 12px !important;
-        border: 1px solid #E2E8F0 !important;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-        padding: 12px 14px !important;
-    }
-
-    /* Tiêu đề khối */
-    div[data-testid="stVerticalBlockBorderWrapper"] h4 {
-        font-size: 16px !important;
-        font-weight: 800 !important;
-        color: #0F172A;
-        padding: 0 0 0 10px !important;
-        margin-bottom: 8px;
-        border-left: 4px solid #2563EB;
-        line-height: 1.25;
-    }
-
-    /* Tiêu đề cột bảng xuống dòng gọn gàng */
-    [data-testid="stDataFrame"] th {
-        white-space: normal !important;
-        word-wrap: break-word !important;
-        line-height: 1.2 !important;
-    }
-
-    /* Tabs cuộn ngang khi màn hình hẹp */
-    .stTabs [data-baseweb="tab-list"] {
-        overflow-x: auto;
-        flex-wrap: nowrap;
-        scrollbar-width: none;
+        gap: 8px; background: #FFFFFF; padding: 7px; border-radius: 16px;
+        border: 1px solid #D6E4FA; box-shadow: 0 4px 12px rgba(30,64,175,0.08);
+        overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; justify-content: center;
     }
     .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar { display: none; }
-    .stTabs [data-baseweb="tab"] { white-space: nowrap; }
+    .stTabs [data-baseweb="tab"] {
+        border-radius: 11px; padding: 11px 24px; font-weight: 800; font-size: 15.5px;
+        letter-spacing: 0.4px; color: #475569; height: auto; white-space: nowrap; background: transparent;
+    }
+    .stTabs [data-baseweb="tab"]:hover { background: #EAF2FF; color: #1D4ED8; }
+    .stTabs [aria-selected="true"] {
+        background: linear-gradient(135deg, #1D4ED8, #06B6D4) !important;
+        color: #FFFFFF !important; box-shadow: 0 6px 14px rgba(29,78,216,0.30);
+    }
+    .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none; }
 
-    /* Thẻ đánh dấu hàng KPI (ẩn) */
-    div[data-testid="stElementContainer"]:has(.kpi-row-marker) { display: none; }
+    /* ---------- Khung trắng ---------- */
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        background-color: #FFFFFF; border-radius: 18px !important;
+        border: 1px solid #D6E4FA !important; box-shadow: 0 6px 18px rgba(30,64,175,0.07);
+        padding: 14px 16px !important;
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"] h4 {
+        text-align: center; font-size: 19px !important; font-weight: 900 !important;
+        color: #1E3A8A; padding: 0 0 12px 0 !important; margin-bottom: 8px; line-height: 1.25;
+        background: linear-gradient(90deg, #1D4ED8, #06B6D4) bottom center / 64px 4px no-repeat;
+    }
 
-    /* Thẻ dạng card (chế độ xem di động) */
+    /* ---------- Bảng HTML căn giữa ---------- */
+    .tbl-wrap {
+        overflow: auto; border-radius: 14px; border: 1px solid #CFE0F7; background: #FFFFFF;
+    }
+    table.tbl { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 640px; text-align: center; }
+    table.tbl thead th {
+        position: sticky; top: 0; z-index: 2; text-align: center; vertical-align: middle;
+        background: linear-gradient(135deg, #1E3A8A, #2563EB); color: #FFFFFF;
+        font-size: 14px; font-weight: 800; padding: 12px 8px; line-height: 1.25;
+        border-right: 1px solid rgba(255,255,255,0.18);
+    }
+    table.tbl tbody td {
+        text-align: center; vertical-align: middle; font-size: 15.5px; color: #0F172A;
+        padding: 10px 8px; border-bottom: 1px solid #E6EEF9; white-space: nowrap;
+    }
+    table.tbl tbody td.neg { color: #DC2626; font-weight: 700; }
+    table.tbl tbody tr:hover td { filter: brightness(0.96); }
+    table.tbl tr.total td {
+        position: sticky; bottom: 0; z-index: 1; background: #FDE68A !important;
+        font-weight: 900; color: #111827; border-top: 2px solid #F59E0B;
+    }
+    .bar { position: relative; min-width: 120px; height: 24px; background: #E2E8F0; border-radius: 999px; overflow: hidden; }
+    .bar > span { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #06B6D4, #2563EB); border-radius: 999px; }
+    .bar > b { position: relative; z-index: 1; font-size: 13.5px; line-height: 24px; color: #0F172A; }
+
+    /* ---------- Chú giải / ghi chú ---------- */
+    .legend-row { display: flex; gap: 10px; font-size: 13.5px; margin: 4px 0 12px 0; flex-wrap: wrap; justify-content: center; }
+    .legend-row span { background: #F1F5F9; color: #111827; padding: 5px 12px; border-radius: 8px; font-weight: 600; }
+    .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+    .sum-bar {
+        background: linear-gradient(90deg, #FEF3C7, #FDE68A); color: #111827; padding: 11px 16px;
+        border-radius: 12px; font-size: 14.5px; font-weight: 700; display: flex; justify-content: space-around;
+        flex-wrap: wrap; gap: 8px 16px; border: 1px solid #F59E0B; margin-top: 10px; text-align: center;
+    }
+    .info-chip {
+        text-align: center; padding: 9px 12px; border-radius: 12px; font-size: 14px; margin-bottom: 12px;
+        background: #E0F2FE; color: #075985; border: 1px solid #7DD3FC;
+    }
+    .info-chip.off { background: #F1F5F9; color: #475569; border-color: #CBD5E1; }
+    .note-small { text-align: center; font-size: 13px; color: #64748B; margin-top: 6px; }
+
+    /* ---------- Thẻ mã hàng (chế độ Thẻ) ---------- */
     .item-card {
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-left: 5px solid var(--tone, #94A3B8);
-        border-radius: 12px;
-        padding: 12px 14px;
-        margin-bottom: 10px;
-        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+        background: #FFFFFF; border: 1px solid #D6E4FA; border-left: 6px solid var(--tone, #94A3B8);
+        border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; text-align: center;
+        box-shadow: 0 3px 10px rgba(30,64,175,0.07);
     }
-    .item-card-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 8px;
-    }
-    .item-name { font-size: 14px; font-weight: 700; color: #0F172A; line-height: 1.3; }
-    .item-meta { font-size: 11.5px; color: #64748B; margin-top: 2px; }
+    .item-card-top { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .item-name { font-size: 16.5px; font-weight: 800; color: #0F172A; line-height: 1.3; }
+    .item-meta { font-size: 13.5px; color: #64748B; margin-top: 2px; }
     .item-pct {
-        font-size: 13px; font-weight: 800; color: #0F172A;
-        background: var(--tone-bg, #E5E7EB);
-        padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+        font-size: 15px; font-weight: 900; color: #0F172A; background: var(--tone-bg, #E5E7EB);
+        padding: 4px 14px; border-radius: 999px;
     }
-    .item-bar {
-        height: 7px; background: #E2E8F0; border-radius: 999px;
-        margin: 10px 0 8px 0; overflow: hidden;
-    }
-    .item-bar > span {
-        display: block; height: 100%;
-        background: var(--tone, #2563EB); border-radius: 999px;
-    }
-    .item-grid {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 6px;
-        text-align: center;
-    }
-    .item-grid div { background: #F8FAFC; border-radius: 8px; padding: 6px 4px; }
-    .item-grid b { display: block; font-size: 14px; color: #0F172A; }
-    .item-grid small { font-size: 10px; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; }
+    .item-bar { height: 9px; background: #E2E8F0; border-radius: 999px; margin: 12px 0 10px 0; overflow: hidden; }
+    .item-bar > span { display: block; height: 100%; background: var(--tone, #2563EB); border-radius: 999px; }
+    .item-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .item-grid div { background: #F1F6FE; border-radius: 10px; padding: 8px 4px; }
+    .item-grid b { display: block; font-size: 17px; color: #0F172A; }
+    .item-grid small { font-size: 11.5px; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; }
 
-    /* ===== TABLET (<= 992px) ===== */
+    /* ---------- Nút tải xuống ---------- */
+    .stDownloadButton { display: flex; justify-content: center; }
+    .stDownloadButton button {
+        background: linear-gradient(135deg, #1D4ED8, #06B6D4); color: #FFFFFF; border: none;
+        font-weight: 800; font-size: 16px; padding: 0.7rem 1.8rem; border-radius: 14px;
+        box-shadow: 0 8px 18px rgba(29,78,216,0.28);
+    }
+    .stDownloadButton button:hover { filter: brightness(1.08); color: #FFFFFF; }
+
+    div[data-testid="stElementContainer"]:has(.kpi-row-marker) { display: none; }
+    div[data-testid="stRadio"] > div[role="radiogroup"] { justify-content: center; }
+
+    /* ===== TABLET ===== */
     @media (max-width: 992px) {
-        .dashboard-title { font-size: 21px; }
-        .kpi-value { font-size: 21px; }
+        .dashboard-title { font-size: 25px; }
+        .kpi-value { font-size: 29px; }
     }
 
-    /* ===== ĐIỆN THOẠI (<= 768px) ===== */
+    /* ===== ĐIỆN THOẠI ===== */
     @media (max-width: 768px) {
-        .block-container {
-            padding: 0.8rem 0.7rem 1.5rem 0.7rem !important;
-        }
-        .dashboard-header {
-            padding: 14px 16px;
-            border-radius: 12px;
-            margin-bottom: 12px;
-        }
-        .dashboard-title { font-size: 17px; line-height: 1.25; }
-        .dashboard-subtitle { font-size: 12px; }
-        .period-badge { font-size: 11.5px; padding: 6px 11px; }
-
-        /* Lưới KPI: 2 thẻ trên 1 hàng thay vì xếp dọc từng thẻ */
+        .block-container { padding: 0.8rem 0.65rem 1.5rem 0.65rem !important; }
+        .dashboard-header { padding: 18px 14px; border-radius: 16px; }
+        .dashboard-title { font-size: 20px; }
+        .dashboard-subtitle { font-size: 13.5px; }
+        .period-badge { font-size: 13px; padding: 7px 14px; }
         div[data-testid="stElementContainer"]:has(.kpi-row-marker) + div[data-testid="stHorizontalBlock"] {
-            flex-wrap: wrap !important;
-            gap: 0.55rem !important;
+            flex-wrap: wrap !important; gap: 0.6rem !important;
         }
         div[data-testid="stElementContainer"]:has(.kpi-row-marker) + div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
         div[data-testid="stElementContainer"]:has(.kpi-row-marker) + div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
-            flex: 1 1 calc(50% - 0.55rem) !important;
-            min-width: calc(50% - 0.55rem) !important;
-            width: calc(50% - 0.55rem) !important;
+            flex: 1 1 calc(50% - 0.6rem) !important; min-width: calc(50% - 0.6rem) !important;
+            width: calc(50% - 0.6rem) !important;
         }
-        .kpi-card { padding: 10px 11px; border-radius: 10px; }
-        .kpi-label { font-size: 10px; letter-spacing: 0.2px; }
-        .kpi-icon { width: 24px; height: 24px; font-size: 13px; }
-        .kpi-value { font-size: 18px; }
-        .kpi-unit { font-size: 11px; }
-        .kpi-sub { font-size: 10.5px; }
-        .section-kicker { font-size: 11px; }
-
-        .stTabs [data-baseweb="tab"] { padding: 7px 12px; font-size: 13px; }
-        div[data-testid="stVerticalBlockBorderWrapper"] {
-            padding: 8px 8px !important;
-        }
-        h4 { font-size: 16px !important; }
-
-        /* Nút tải xuống full-width cho dễ chạm */
+        .kpi-card { padding: 14px 8px 12px 8px; border-radius: 14px; }
+        .kpi-label { font-size: 11.5px; }
+        .kpi-value { font-size: 23px; }
+        .kpi-unit { font-size: 13px; }
+        .kpi-sub { font-size: 11.5px; }
+        .section-kicker { font-size: 12.5px; gap: 8px; }
+        .stTabs [data-baseweb="tab"] { padding: 9px 14px; font-size: 13.5px; }
+        div[data-testid="stVerticalBlockBorderWrapper"] { padding: 10px 8px !important; }
+        div[data-testid="stVerticalBlockBorderWrapper"] h4 { font-size: 16.5px !important; }
+        table.tbl tbody td { font-size: 14px; padding: 9px 6px; }
         .stDownloadButton button { width: 100%; }
     }
-
-    /* Điện thoại rất nhỏ (<= 380px): 1 thẻ / hàng */
     @media (max-width: 380px) {
         div[data-testid="stElementContainer"]:has(.kpi-row-marker) + div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
         div[data-testid="stElementContainer"]:has(.kpi-row-marker) + div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
-            flex: 1 1 100% !important;
-            min-width: 100% !important;
+            flex: 1 1 100% !important; min-width: 100% !important; width: 100% !important;
         }
     }
     </style>
@@ -317,12 +512,25 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-
+# =============================================================================
+# TIỆN ÍCH GIAO DIỆN
+# =============================================================================
 CHART_COLORS = [
-    "#1E3A8A", "#2563EB", "#38BDF8", "#14B8A6",
-    "#F59E0B", "#8B5CF6", "#EC4899", "#64748B",
+    "#2563EB", "#06B6D4", "#10B981", "#F59E0B",
+    "#EF4444", "#8B5CF6", "#EC4899", "#64748B",
 ]
-MONTH_COLORS = {"NOV": "#BFDBFE", "DEC": "#60A5FA", "JAN": "#2563EB", "FEB": "#1E3A8A"}
+MONTH_COLORS = {"NOV": "#06B6D4", "DEC": "#2563EB", "JAN": "#8B5CF6", "FEB": "#EC4899"}
+PLOT_CONFIG = {"displayModeBar": False}
+
+THEMES = {
+    "blue": ("#1D4ED8", "#3B82F6"),
+    "green": ("#059669", "#34D399"),
+    "amber": ("#D97706", "#FBBF24"),
+    "violet": ("#7C3AED", "#A78BFA"),
+    "red": ("#DC2626", "#FB7185"),
+    "cyan": ("#0891B2", "#22D3EE"),
+    "teal": ("#0D9488", "#2DD4BF"),
+}
 
 
 def style_fig(fig, height=360, legend_bottom=True):
@@ -332,21 +540,18 @@ def style_fig(fig, height=360, legend_bottom=True):
         margin=dict(t=16, b=12, l=8, r=8),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Inter, Segoe UI, Roboto, sans-serif", size=12.5, color="#334155"),
-        hoverlabel=dict(bgcolor="#0F172A", font=dict(color="#FFFFFF", size=12.5), bordercolor="#0F172A"),
+        font=dict(family="Inter, Segoe UI, Roboto, sans-serif", size=14, color="#1E293B"),
+        hoverlabel=dict(bgcolor="#0F172A", font=dict(color="#FFFFFF", size=14), bordercolor="#0F172A"),
         colorway=CHART_COLORS,
     )
     if legend_bottom:
         fig.update_layout(
             legend=dict(
-                orientation="h", y=-0.12, x=0.5, xanchor="center",
-                font=dict(size=12), bgcolor="rgba(0,0,0,0)",
+                orientation="h", y=-0.1, x=0.5, xanchor="center",
+                font=dict(size=13.5), bgcolor="rgba(0,0,0,0)",
             )
         )
     return fig
-
-
-PLOT_CONFIG = {"displayModeBar": False}
 
 
 def kpi_row_marker():
@@ -354,13 +559,78 @@ def kpi_row_marker():
     st.markdown('<span class="kpi-row-marker"></span>', unsafe_allow_html=True)
 
 
+def render_kpi_card(label, value, unit="", theme="blue", sub=""):
+    c1, c2 = THEMES[theme]
+    unit_html = f'<span class="kpi-unit">{unit}</span>' if unit else ""
+    sub_html = f'<div class="kpi-sub">{sub}</div>' if sub else ""
+    st.markdown(
+        f'<div class="kpi-card" style="--c1:{c1}; --c2:{c2};">'
+        f'<span class="kpi-label">{label}</span>'
+        f'<div class="kpi-value">{value}{unit_html}</div>'
+        f"{sub_html}</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def html_table(df, headers=None, fmt=None, row_style=None, raw_cols=(), max_height=None, is_total=None):
+    """Bảng HTML căn giữa, cỡ chữ lớn, tiêu đề cố định, cuộn ngang trên điện thoại."""
+    headers = headers or {}
+    fmt = fmt or {}
+    head = "".join(
+        f"<th>{html.escape(str(headers.get(c, c)))}</th>" for c in df.columns
+    )
+    body = []
+    for _, r in df.iterrows():
+        total = bool(is_total(r)) if is_total else False
+        style = row_style(r) if (row_style and not total) else ""
+        cells = []
+        for c in df.columns:
+            v = r[c]
+            cls = ""
+            if c in raw_cols and c in fmt:
+                txt = fmt[c](v)
+            else:
+                if isinstance(v, numbers.Number) and not isinstance(v, bool):
+                    if pd.isna(v):
+                        txt = "-"
+                    else:
+                        f = fmt.get(c)
+                        txt = f(v) if callable(f) else (f.format(v) if f else f"{v:,.0f}")
+                        if v < 0:
+                            cls = ' class="neg"'
+                else:
+                    sv = str(v)
+                    if sv == TOTAL_MARK:
+                        sv = t("total_label")
+                    txt = html.escape(sv)
+            cells.append(f"<td{cls}>{txt}</td>")
+        tr_attr = ' class="total"' if total else (f' style="background:{style};"' if style else "")
+        body.append(f"<tr{tr_attr}>{''.join(cells)}</tr>")
+    h = f"max-height:{max_height}px;" if max_height else ""
+    return (
+        f'<div class="tbl-wrap" style="{h}"><table class="tbl"><thead><tr>{head}</tr></thead>'
+        f'<tbody>{"".join(body)}</tbody></table></div>'
+    )
+
+
+def pct_row_bg(row):
+    """Màu nền dòng theo Tỷ lệ % hiển thị."""
+    pct_str = str(row["Tỷ lệ %"]).strip()
+    if pct_str == "-":
+        return "#E5E7EB"
+    try:
+        return "#FCE7F3" if float(pct_str.replace("%", "")) <= 100 else "#E0F2FE"
+    except ValueError:
+        return "#E5E7EB"
+
+
 def render_item_cards(df, max_cards=60):
     """Hiển thị danh sách mã hàng dạng thẻ (thân thiện với điện thoại)."""
     if df.empty:
-        st.info("Không có mã hàng nào phù hợp bộ lọc.")
+        st.info(t("cards_empty"))
         return
     shown = df.head(max_cards)
-    html_parts = []
+    parts = []
     for _, r in shown.iterrows():
         pct_str = str(r["Tỷ lệ %"]).strip()
         if pct_str == "-":
@@ -371,45 +641,28 @@ def render_item_cards(df, max_cards=60):
             except ValueError:
                 pv = 0.0
             width = min(max(pv, 0), 100)
-            if pv > 100:
-                tone, tone_bg = "#0EA5E9", "#E0F2FE"
-            else:
-                tone, tone_bg = "#EC4899", "#FCE7F3"
-        html_parts.append(
+            tone, tone_bg = ("#0EA5E9", "#E0F2FE") if pv > 100 else ("#EC4899", "#FCE7F3")
+        parts.append(
             f'<div class="item-card" style="--tone:{tone}; --tone-bg:{tone_bg};">'
-            f'<div class="item-card-top"><div>'
-            f'<div class="item-name">{html.escape(str(r["TÊN HÀNG"]))}</div>'
-            f'<div class="item-meta">{html.escape(str(r["MÃ ERP"]))} • {html.escape(str(r["MÀU SẮC"]))}</div>'
-            f'</div><div class="item-pct">{pct_str}</div></div>'
+            f'<div class="item-card-top">'
+            f'<div><div class="item-name">{html.escape(str(r["TÊN HÀNG"]))}</div>'
+            f'<div class="item-meta">{html.escape(str(r["MÃ ERP"]))} • {html.escape(str(r["MÀU SẮC"]))}</div></div>'
+            f'<div class="item-pct">{pct_str}</div></div>'
             f'<div class="item-bar"><span style="width:{width}%;"></span></div>'
             f'<div class="item-grid">'
-            f'<div><b>{int(r["ODER CẦN XUẤT"]):,}</b><small>Cần xuất</small></div>'
-            f'<div><b>{int(r["THỰC XUẤT"]):,}</b><small>Thực xuất</small></div>'
-            f'<div><b>{int(r["REMAIN"]):,}</b><small>Remain</small></div>'
-            f'</div></div>'
+            f'<div><b>{int(r["ODER CẦN XUẤT"]):,}</b><small>{t("card_need")}</small></div>'
+            f'<div><b>{int(r["THỰC XUẤT"]):,}</b><small>{t("card_exp")}</small></div>'
+            f'<div><b>{int(r["REMAIN"]):,}</b><small>{t("card_rem")}</small></div>'
+            f"</div></div>"
         )
-    st.markdown("".join(html_parts), unsafe_allow_html=True)
+    st.markdown("".join(parts), unsafe_allow_html=True)
     if len(df) > max_cards:
-        st.caption(f"Hiển thị {max_cards}/{len(df)} mã đầu tiên. Dùng bộ lọc hoặc chuyển sang chế độ Bảng để xem đầy đủ.")
+        st.caption(t("cards_more", a=max_cards, b=len(df)))
 
 
-def render_kpi_card(label, value, unit="", accent="#2563EB", icon="", icon_bg="#EFF6FF", sub=""):
-    sub_html = f'<div class="kpi-sub">{sub}</div>' if sub else ""
-    unit_html = f'<span class="kpi-unit">{unit}</span>' if unit else ""
-    st.markdown(
-        f"""
-        <div class="kpi-card" style="--accent: {accent}; --icon-bg: {icon_bg};">
-            <div class="kpi-header">
-                <span class="kpi-label">{label}</span>
-            </div>
-            <div class="kpi-value">{value}{unit_html}</div>
-            {sub_html}
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
+# =============================================================================
+# CẤU HÌNH THÁNG / NGÀY LỄ
+# =============================================================================
 MONTH_CONFIG = {
     "NOV (11/2026)": {"code": "NOV", "year": 2026, "month": 11},
     "DEC (12/2026)": {"code": "DEC", "year": 2026, "month": 12},
@@ -505,10 +758,7 @@ def fetch_gsheet_bytes(sheet_id: str):
         data_bytes = resp.read()
     # Kiểm tra xem Google có trả về trang đăng nhập HTML thay vì file xlsx không
     if data_bytes[:2] != b"PK":
-        raise PermissionError(
-            "Không thể đọc file từ Google Sheets. Vui lòng bật quyền chia sẻ "
-            "'Bất kỳ ai có đường liên kết -> Người xem' cho file Google Sheets này."
-        )
+        raise PermissionError("gsheet_not_shared")
     fetched_time = datetime.now().strftime("%H:%M:%S %d/%m/%Y")
     data_hash = hashlib.md5(data_bytes).hexdigest()
     return data_bytes, fetched_time, data_hash
@@ -664,32 +914,25 @@ def compute_monthly_metrics(df_info, df_daily, m_code, selected_date_cols=None):
     return df_calc
 
 
-def style_export_row(row):
-    """Tô màu dòng theo Tỷ lệ % hiển thị và làm nổi bật dòng TỔNG CỘNG."""
-    if row["MÃ ERP"] == "TỔNG CỘNG":
-        bg = "background-color: #FEF3C7; color: #111827; font-weight: bold;"
-        return [bg] * len(row)
+# =============================================================================
+# SIDEBAR: NGÔN NGỮ + NGUỒN DỮ LIỆU
+# =============================================================================
+st.sidebar.header("Ngôn ngữ / Language / 언어")
+lang_code = st.sidebar.radio(
+    "lang",
+    options=list(LANGS.keys()),
+    format_func=lambda k: LANGS[k],
+    horizontal=True,
+    label_visibility="collapsed",
+    key="lang_code",
+)
+LANG = lang_code
 
-    pct_str = str(row["Tỷ lệ %"]).strip()
-    if pct_str == "-":
-        bg = "background-color: #E5E7EB; color: #111827;"
-    else:
-        try:
-            pct_val = float(pct_str.replace("%", ""))
-            if pct_val <= 100:
-                bg = "background-color: #FCE7F3; color: #111827;"
-            else:
-                bg = "background-color: #E0F2FE; color: #111827;"
-        except ValueError:
-            bg = "background-color: #E5E7EB; color: #111827;"
-    return [bg] * len(row)
-
-
-# --- SIDEBAR: NGUỒN DỮ LIỆU (GOOGLE SHEETS TỰ ĐỘNG / EXCEL) ---
-st.sidebar.header("Nguồn dữ liệu")
+st.sidebar.header(t("src_header"))
 data_source = st.sidebar.radio(
-    "Chọn nguồn dữ liệu",
-    ["Google Sheets (Tự động cập nhật)", "Tải file Excel (.xlsx)"],
+    "src",
+    options=["gs", "xlsx"],
+    format_func=lambda k: t("src_gs") if k == "gs" else t("src_xlsx"),
     index=0,
     label_visibility="collapsed",
 )
@@ -699,36 +942,30 @@ last_updated_str = ""
 active_sheet_id = None
 auto_refresh_sec = 0
 
-if data_source.startswith("Google"):
+if data_source == "gs":
     default_url = load_saved_gsheet_url()
     gsheet_url = st.sidebar.text_input(
-        "Link Google Sheets",
+        t("gs_link"),
         value=default_url,
         placeholder="https://docs.google.com/spreadsheets/d/...",
-        help="Mở Google Sheets → Chia sẻ → 'Bất kỳ ai có đường liên kết' (Người xem) rồi dán link vào đây.",
+        help=t("gs_help"),
     )
 
     c_save, c_refresh = st.sidebar.columns(2)
-    if c_save.button("Lưu link", use_container_width=True):
+    if c_save.button(t("btn_save"), use_container_width=True):
         if gsheet_url.strip():
             save_gsheet_url(gsheet_url.strip())
-            st.sidebar.success("Đã lưu link mặc định!")
-    if c_refresh.button("Làm mới ngay", use_container_width=True):
+            st.sidebar.success(t("saved_ok"))
+    if c_refresh.button(t("btn_refresh"), use_container_width=True):
         fetch_gsheet_bytes.clear()
         st.rerun()
 
-    auto_opt = st.sidebar.selectbox(
-        "Tự động kiểm tra file gốc đổi",
-        ["Mỗi 30 giây", "Mỗi 1 phút", "Mỗi 5 phút", "Tắt (chỉ làm mới thủ công)"],
+    auto_refresh_sec = st.sidebar.selectbox(
+        t("auto_label"),
+        options=[30, 60, 300, 0],
         index=1,
+        format_func=lambda v: t(f"auto_{v}"),
     )
-    auto_map = {
-        "Mỗi 30 giây": 30,
-        "Mỗi 1 phút": 60,
-        "Mỗi 5 phút": 300,
-        "Tắt (chỉ làm mới thủ công)": 0,
-    }
-    auto_refresh_sec = auto_map[auto_opt]
 
     if gsheet_url.strip():
         active_sheet_id = extract_gsheet_id(gsheet_url)
@@ -736,23 +973,20 @@ if data_source.startswith("Google"):
             if gsheet_url.strip() != default_url:
                 save_gsheet_url(gsheet_url.strip())
             try:
-                with st.spinner("Đang đồng bộ dữ liệu từ Google Sheets..."):
+                with st.spinner(t("syncing")):
                     file_bytes, last_updated_str, current_hash = fetch_gsheet_bytes(active_sheet_id)
                 st.session_state["last_gsheet_hash"] = current_hash
-                st.sidebar.caption(f"Đã kết nối Google Sheets • Cập nhật: **{last_updated_str}**")
-            except PermissionError as pe:
-                st.sidebar.error(str(pe))
+                st.sidebar.caption(t("connected", t=last_updated_str))
+            except PermissionError:
+                st.sidebar.error(t("err_perm"))
             except urllib.error.HTTPError as he:
-                st.sidebar.error(
-                    f"Lỗi truy cập Google Sheets (HTTP {he.code}). "
-                    "Hãy kiểm tra lại link và bật quyền chia sẻ 'Bất kỳ ai có đường liên kết -> Người xem'."
-                )
+                st.sidebar.error(t("err_http", code=he.code))
             except Exception as ex:
-                st.sidebar.error(f"Không thể tải dữ liệu từ Google Sheets: {ex}")
+                st.sidebar.error(t("err_load", ex=ex))
         else:
-            st.sidebar.warning("Link Google Sheets chưa đúng định dạng.")
+            st.sidebar.warning(t("warn_link"))
 else:
-    uploaded_file = st.sidebar.file_uploader("Chọn file Excel (.xlsx)", type=["xlsx"])
+    uploaded_file = st.sidebar.file_uploader(t("upload_label"), type=["xlsx"])
     if uploaded_file is not None:
         file_bytes = uploaded_file.getvalue()
         last_updated_str = datetime.now().strftime("%H:%M:%S %d/%m/%Y")
@@ -777,12 +1011,12 @@ if active_sheet_id and auto_refresh_sec > 0 and hasattr(st, "fragment"):
 
 if file_bytes is not None:
     sheet_names = get_sheet_names_from_bytes(file_bytes)
-    selected_sheet = st.sidebar.selectbox("Chọn Sheet", sheet_names)
+    selected_sheet = st.sidebar.selectbox(t("sheet_label"), sheet_names)
 
     df_info, df_daily, has_special_col = load_and_clean_data(file_bytes, selected_sheet)
 
     # --- SIDEBAR: CHỌN THÁNG & NGÀY BÁO CÁO ---
-    st.sidebar.header("Kỳ báo cáo")
+    st.sidebar.header(t("period_header"))
     month_labels = list(MONTH_CONFIG.keys())
     today_dt = date.today()
     default_month_idx = 0
@@ -793,7 +1027,7 @@ if file_bytes is not None:
             break
 
     selected_month_label = st.sidebar.selectbox(
-        "Chọn tháng cần báo cáo", month_labels, index=default_month_idx
+        t("month_label"), month_labels, index=default_month_idx
     )
     m_cfg = MONTH_CONFIG[selected_month_label]
     m_code = m_cfg["code"]
@@ -811,10 +1045,10 @@ if file_bytes is not None:
         min_d, max_d = min(month_dates), max(month_dates)
 
         start_d = st.sidebar.date_input(
-            "Từ ngày", value=min_d, min_value=min_d, max_value=max_d
+            t("date_from"), value=min_d, min_value=min_d, max_value=max_d
         )
         end_d = st.sidebar.date_input(
-            "Đến ngày", value=max_d, min_value=min_d, max_value=max_d
+            t("date_to"), value=max_d, min_value=min_d, max_value=max_d
         )
         if start_d > end_d:
             start_d, end_d = end_d, start_d
@@ -826,61 +1060,53 @@ if file_bytes is not None:
     else:
         start_d, end_d = None, None
         selected_date_cols = []
-        st.sidebar.info(f"Chưa có dữ liệu xuất theo ngày trong tháng {m_code}.")
+        st.sidebar.info(t("no_daily", m=m_code))
 
     # Tính dữ liệu cho tháng đang chọn
     df_calc = compute_monthly_metrics(df_info, df_daily, m_code, selected_date_cols)
 
     # --- SIDEBAR: BỘ LỌC SẢN PHẨM ---
-    st.sidebar.header("Bộ lọc sản phẩm")
+    st.sidebar.header(t("filter_header"))
     items = sorted(df_calc["TÊN HÀNG"].dropna().unique())
     selected_items = st.sidebar.multiselect(
-        "Tên sản phẩm (chọn nhiều)",
-        items,
-        placeholder="Chọn một hoặc nhiều sản phẩm...",
+        t("f_items"), items, placeholder=t("f_items_ph"),
     )
 
     colors = sorted(df_calc["MÀU SẮC"].dropna().unique())
     selected_colors = st.sidebar.multiselect(
-        "Màu sắc (chọn nhiều)",
-        colors,
-        placeholder="Chọn một hoặc nhiều màu...",
+        t("f_colors"), colors, placeholder=t("f_colors_ph"),
     )
 
-    st.sidebar.markdown("**Lọc Tỷ lệ % (Từ → Đến)**")
+    st.sidebar.markdown(f"**{t('f_pct')}**")
     valid_pcts = df_calc["PCT_NUM"].dropna()
     pos_pcts = valid_pcts[valid_pcts > 0]
     max_pct_data = float(max(100.0, pos_pcts.max())) if not pos_pcts.empty else 100.0
     c_from, c_to = st.sidebar.columns(2)
     pct_from = c_from.number_input(
-        "Từ (%)", min_value=0.0, max_value=max_pct_data, value=0.0, step=5.0
+        t("from_pct"), min_value=0.0, max_value=max_pct_data, value=0.0, step=5.0
     )
     pct_to = c_to.number_input(
-        "Đến (%)", min_value=0.0, max_value=max_pct_data, value=max_pct_data, step=5.0
+        t("to_pct"), min_value=0.0, max_value=max_pct_data, value=max_pct_data, step=5.0
     )
     if pct_from > pct_to:
         pct_from, pct_to = pct_to, pct_from
-    include_dash_pct = st.sidebar.checkbox("Bao gồm dòng Tỷ lệ '-'", value=True)
+    include_dash_pct = st.sidebar.checkbox(t("incl_dash"), value=True)
 
-    st.sidebar.markdown("**Lọc ODER CẦN XUẤT**")
+    st.sidebar.markdown(f"**{t('f_need')}**")
     need_filter_mode = st.sidebar.selectbox(
-        "Điều kiện Order cần xuất",
-        [
-            "Tất cả",
-            "Cần xuất (> 0)",
-            "Không cần xuất / Đã dư (<= 0)",
-            "Lọc theo khoảng (Từ → Đến)",
-        ],
+        t("need_cond"),
+        options=["all", "pos", "neg", "range"],
+        format_func=lambda k: t(f"need_{k}"),
         label_visibility="collapsed",
     )
 
     need_min_data = int(df_calc["ODER CẦN XUẤT"].min())
     need_max_data = int(df_calc["ODER CẦN XUẤT"].max())
     need_from, need_to = need_min_data, need_max_data
-    if need_filter_mode == "Lọc theo khoảng (Từ → Đến)":
+    if need_filter_mode == "range":
         nc1, nc2 = st.sidebar.columns(2)
-        need_from = nc1.number_input("Từ (pcs)", value=0, step=100)
-        need_to = nc2.number_input("Đến (pcs)", value=max(need_max_data, 0), step=100)
+        need_from = nc1.number_input(t("from_pcs"), value=0, step=100)
+        need_to = nc2.number_input(t("to_pcs"), value=max(need_max_data, 0), step=100)
         if need_from > need_to:
             need_from, need_to = need_to, need_from
 
@@ -898,11 +1124,11 @@ if file_bytes is not None:
     else:
         mask &= in_pct_range
 
-    if need_filter_mode == "Cần xuất (> 0)":
+    if need_filter_mode == "pos":
         mask &= df_calc["ODER CẦN XUẤT"] > 0
-    elif need_filter_mode == "Không cần xuất / Đã dư (<= 0)":
+    elif need_filter_mode == "neg":
         mask &= df_calc["ODER CẦN XUẤT"] <= 0
-    elif need_filter_mode == "Lọc theo khoảng (Từ → Đến)":
+    elif need_filter_mode == "range":
         mask &= (df_calc["ODER CẦN XUẤT"] >= need_from) & (
             df_calc["ODER CẦN XUẤT"] <= need_to
         )
@@ -912,32 +1138,25 @@ if file_bytes is not None:
     period_text = (
         f"{start_d.strftime('%d/%m/%Y')} → {end_d.strftime('%d/%m/%Y')}"
         if start_d and end_d
-        else f"Tháng {m_code}"
+        else m_code
     )
 
     # =========================================================================
     # HEADER BANNER CHÍNH
     # =========================================================================
     st.markdown(
-        f"""
-        <div class="dashboard-header">
-            <div>
-                <div class="dashboard-title">BÁO CÁO XUẤT HÀNG & SỬ DỤNG SỢI KOREA</div>
-                <div class="dashboard-subtitle">Hệ thống theo dõi tiến độ xuất hàng, tồn dư container & định mức sợi theo tháng</div>
-            </div>
-            <div class="period-badge">Kỳ báo cáo: {selected_month_label} &nbsp;|&nbsp; {period_text}</div>
-        </div>
-        """,
+        f'<div class="dashboard-header">'
+        f'<div><div class="dashboard-title">{t("header_title")}</div>'
+        f'<div class="dashboard-subtitle">{t("header_sub")}</div></div>'
+        f'<div class="period-badge">{t("period_badge", m=selected_month_label, p=period_text)}</div>'
+        f"</div>",
         unsafe_allow_html=True,
     )
 
     # =========================================================================
     # TABS CHUYỂN ĐỔI GIỮA 2 BÁO CÁO
     # =========================================================================
-    tab_export, tab_yarn = st.tabs([
-        "BÁO CÁO XUẤT HÀNG",
-        "BÁO CÁO TÌNH HÌNH SỬ DỤNG SỢI",
-    ])
+    tab_export, tab_yarn = st.tabs([t("tab_export"), t("tab_yarn")])
 
     # =========================================================================
     # TAB 1: BÁO CÁO XUẤT HÀNG
@@ -946,17 +1165,19 @@ if file_bytes is not None:
         total_order_m = df_view["ODER THÁNG NÀY"].sum()
         total_need = df_view["ODER CẦN XUẤT"].sum()
         total_exp = df_view["THỰC XUẤT"].sum()
-        total_rem = df_view["REMAIN"].sum()
+
+        # REMAIN TỔNG: chỉ cộng các giá trị dương (loại bỏ giá trị âm)
+        df_rem_pos = df_view[df_view["REMAIN"] > 0]
+        total_rem_pos = df_rem_pos["REMAIN"].sum()
         if total_order_m != 0:
-            raw_total_pct = round((1.0 - (total_rem / total_order_m)) * 100.0, 1)
+            raw_total_pct = round((1.0 - (total_rem_pos / total_order_m)) * 100.0, 1)
             total_pct_str = f"{raw_total_pct:.1f}%" if raw_total_pct > 0 else "-"
         else:
             total_pct_str = "-"
-        total_missing = max(total_rem, 0)
+        total_missing = max(total_rem_pos, 0)
 
-        # Tính 3 chỉ số ODER REMAIN (> 0)
-        df_rem_pos = df_view[df_view["REMAIN"] > 0]
-        order_remain_qty = df_rem_pos["REMAIN"].sum()
+        # 3 chỉ số ODER REMAIN (> 0)
+        order_remain_qty = total_rem_pos
         order_remain_kg = (df_rem_pos["REMAIN"] * df_rem_pos["Weight (kg/pcs)"]).sum()
         cont_remain = order_remain_kg / 6000.0
 
@@ -964,96 +1185,56 @@ if file_bytes is not None:
 
         with top_left:
             st.markdown(
-                f'<div class="section-kicker">Tổng quan tiến độ xuất hàng — Tháng {m_code}</div>',
+                f'<div class="section-kicker">{t("kick_overview", m=m_code)}</div>',
                 unsafe_allow_html=True,
             )
             kpi_row_marker()
             k1, k2, k3, k4 = st.columns(4, gap="small")
             with k1:
                 render_kpi_card(
-                    "ODER CẦN XUẤT",
-                    f"{int(total_need):,}",
-                    "pcs",
-                    accent="#2563EB",
-                    icon="",
-                    icon_bg="#EFF6FF",
-                    sub=f"Order gốc: {int(total_order_m):,} pcs",
+                    t("kpi_need"), f"{int(total_need):,}", "pcs", "blue",
+                    t("kpi_need_sub", n=f"{int(total_order_m):,}"),
                 )
             with k2:
                 render_kpi_card(
-                    "THỰC XUẤT",
-                    f"{int(total_exp):,}",
-                    "pcs",
-                    accent="#10B981",
-                    icon="",
-                    icon_bg="#ECFDF5",
-                    sub=f"Kỳ {period_text}",
+                    t("kpi_exp"), f"{int(total_exp):,}", "pcs", "green",
+                    t("kpi_exp_sub", p=period_text),
                 )
             with k3:
                 render_kpi_card(
-                    "REMAIN TỔNG",
-                    f"{int(total_rem):,}",
-                    "pcs",
-                    accent="#F59E0B",
-                    icon="",
-                    icon_bg="#FFFBEB",
-                    sub="Cần xuất - Thực xuất",
+                    t("kpi_rem"), f"{int(total_rem_pos):,}", "pcs", "amber",
+                    t("kpi_rem_sub"),
                 )
             with k4:
                 render_kpi_card(
-                    "TỶ LỆ HOÀN THÀNH",
-                    total_pct_str,
-                    "",
-                    accent="#8B5CF6",
-                    icon="",
-                    icon_bg="#F5F3FF",
-                    sub="1 - (Remain / Order tháng)",
+                    t("kpi_rate"), total_pct_str, "", "violet", t("kpi_rate_sub"),
                 )
 
-            st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+            st.markdown("<div style='height:16px;'></div>", unsafe_allow_html=True)
             st.markdown(
-                f'<div class="section-kicker">Phân tích tồn dư cần xuất thêm (REMAIN &gt; 0) — Tháng {m_code}</div>',
+                f'<div class="section-kicker">{t("kick_remain", m=m_code)}</div>',
                 unsafe_allow_html=True,
             )
             kpi_row_marker()
             r1, r2, r3 = st.columns(3, gap="small")
             with r1:
                 render_kpi_card(
-                    f"ODER REMAIN {m_code}",
-                    f"{int(order_remain_qty):,}",
-                    "pcs",
-                    accent="#EF4444",
-                    icon="",
-                    icon_bg="#FEF2F2",
-                    sub=f"Tổng {len(df_rem_pos)} mã còn thiếu",
+                    t("kpi_rem_qty", m=m_code), f"{int(order_remain_qty):,}", "pcs", "red",
+                    t("kpi_rem_qty_sub", n=len(df_rem_pos)),
                 )
             with r2:
                 render_kpi_card(
-                    f"KHỐI LƯỢNG ODER REMAIN {m_code}",
-                    f"{order_remain_kg:,.1f}",
-                    "kg",
-                    accent="#0EA5E9",
-                    icon="",
-                    icon_bg="#F0F9FF",
-                    sub="Quy đổi theo Weight (kg/pcs)",
+                    t("kpi_rem_kg", m=m_code), f"{order_remain_kg:,.1f}", "kg", "cyan",
+                    t("kpi_rem_kg_sub"),
                 )
             with r3:
                 render_kpi_card(
-                    "SỐ LƯỢNG CONT REMAIN",
-                    f"{cont_remain:,.2f}",
-                    "cont",
-                    accent="#14B8A6",
-                    icon="",
-                    icon_bg="#F0FDFA",
-                    sub="Định mức 6,000 kg / cont",
+                    t("kpi_cont"), f"{cont_remain:,.2f}", "cont", "teal", t("kpi_cont_sub"),
                 )
 
         with top_right:
             with st.container(border=True):
-                st.markdown(
-                    '<div class="section-kicker" style="margin-top:0;">Biểu đồ tổng tiến độ</div>',
-                    unsafe_allow_html=True,
-                )
+                st.markdown(f"#### {t('chart_total')}")
                 if total_exp > 0 or total_missing > 0:
                     done_ratio = (
                         round((total_exp / (total_exp + total_missing)) * 100, 1)
@@ -1061,16 +1242,16 @@ if file_bytes is not None:
                         else 0.0
                     )
                     total_pie_df = pd.DataFrame({
-                        "Trạng thái": ["Thực xuất", "Còn thiếu"],
-                        "Số lượng": [total_exp, total_missing],
+                        t("pie_state"): [t("pie_done"), t("pie_missing")],
+                        t("pie_qty"): [total_exp, total_missing],
                     })
                     fig_total_pie = px.pie(
                         total_pie_df,
-                        names="Trạng thái",
-                        values="Số lượng",
-                        hole=0.74,
-                        color="Trạng thái",
-                        color_discrete_map={"Thực xuất": "#2563EB", "Còn thiếu": "#E2E8F0"},
+                        names=t("pie_state"),
+                        values=t("pie_qty"),
+                        hole=0.7,
+                        color=t("pie_state"),
+                        color_discrete_map={t("pie_done"): "#10B981", t("pie_missing"): "#F97316"},
                     )
                     fig_total_pie.update_traces(
                         textinfo="none",
@@ -1079,95 +1260,86 @@ if file_bytes is not None:
                         marker=dict(line=dict(color="#FFFFFF", width=3)),
                         hovertemplate="<b>%{label}</b><br>%{value:,.0f} pcs<br>%{percent}<extra></extra>",
                     )
-                    style_fig(fig_total_pie, height=250)
+                    style_fig(fig_total_pie, height=270)
                     fig_total_pie.update_layout(
                         margin=dict(t=6, b=6, l=6, r=6),
-                        legend=dict(orientation="h", y=-0.04, x=0.5, xanchor="center", font=dict(size=12)),
                         annotations=[
                             dict(
                                 text=f"<b>{done_ratio}%</b>",
-                                x=0.5, y=0.54, font=dict(size=30, color="#0F172A"),
+                                x=0.5, y=0.55, font=dict(size=34, color="#0F172A"),
                                 showarrow=False,
                             ),
                             dict(
-                                text="ĐÃ XUẤT / CẦN XUẤT",
-                                x=0.5, y=0.40, font=dict(size=10.5, color="#64748B"),
+                                text=t("pie_center"),
+                                x=0.5, y=0.40, font=dict(size=12, color="#64748B"),
                                 showarrow=False,
                             ),
                         ],
                     )
-                    st.plotly_chart(
-                        fig_total_pie,
-                        use_container_width=True,
-                        config=PLOT_CONFIG,
-                    )
+                    st.plotly_chart(fig_total_pie, use_container_width=True, config=PLOT_CONFIG)
                 else:
-                    st.info("Chưa có số liệu để vẽ biểu đồ tổng.")
+                    st.info(t("no_chart"))
 
-        st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
 
         col_table, col_summary = st.columns([2.55, 1.05], gap="medium")
 
         with col_table:
             with st.container(border=True):
-                st.markdown("#### Bảng tiến độ xuất hàng")
+                st.markdown(f"#### {t('tbl_title')}")
 
                 table_filter_mode = st.radio(
-                    "Chế độ hiển thị dữ liệu:",
-                    ["ODER REMAIN (REMAIN > 0)", "ODER OVER (REMAIN < 0)", "ALL DATA"],
+                    "mode",
+                    options=["remain", "over", "all"],
+                    format_func=lambda k: t(f"mode_{k}"),
                     index=2,
                     horizontal=True,
                     label_visibility="collapsed",
                 )
-
                 view_mode = st.radio(
-                    "Kiểu hiển thị:",
-                    ["Bảng", "Thẻ"],
+                    "view",
+                    options=["table", "card"],
+                    format_func=lambda k: t(f"view_{k}"),
                     index=0,
                     horizontal=True,
                     label_visibility="collapsed",
                     key="table_view_mode",
                 )
-                card_mode = view_mode == "Thẻ"
+                card_mode = view_mode == "card"
 
                 st.markdown(
-                    """
-                    <div style="display:flex; gap:10px; font-size:12px; margin-bottom:10px; flex-wrap:wrap;">
-                        <span style="background:#E5E7EB; color:#111827; padding:3px 9px; border-radius:6px; font-weight:500;"><i class="sw" style="background:#CBD5E1"></i>Xám nhạt: Tỷ lệ '-' (≤ 0% hoặc Order=0)</span>
-                        <span style="background:#FCE7F3; color:#111827; padding:3px 9px; border-radius:6px; font-weight:500;"><i class="sw" style="background:#F9A8D4"></i>Hồng nhạt: 0% &lt; Tỷ lệ % ≤ 100%</span>
-                        <span style="background:#E0F2FE; color:#111827; padding:3px 9px; border-radius:6px; font-weight:500;"><i class="sw" style="background:#7DD3FC"></i>Xanh da trời nhạt: Tỷ lệ % &gt; 100%</span>
-                    </div>
-                    """,
+                    '<div class="legend-row">'
+                    f'<span><i class="sw" style="background:#CBD5E1"></i>{t("legend_gray")}</span>'
+                    f'<span><i class="sw" style="background:#F9A8D4"></i>{t("legend_pink")}</span>'
+                    f'<span><i class="sw" style="background:#7DD3FC"></i>{t("legend_blue")}</span>'
+                    "</div>",
                     unsafe_allow_html=True,
                 )
 
                 display_cols = [
-                    "MÃ ERP",
-                    "TÊN HÀNG",
-                    "MÀU SẮC",
-                    "ODER REMAIN THÁNG TRƯỚC",
-                    "ODER THÁNG NÀY",
-                    "ODER CẦN XUẤT",
-                    "THỰC XUẤT",
-                    "REMAIN",
-                    "Tỷ lệ %",
+                    "MÃ ERP", "TÊN HÀNG", "MÀU SẮC", "ODER REMAIN THÁNG TRƯỚC",
+                    "ODER THÁNG NÀY", "ODER CẦN XUẤT", "THỰC XUẤT", "REMAIN", "Tỷ lệ %",
                 ]
 
-                if table_filter_mode.startswith("ODER REMAIN"):
+                if table_filter_mode == "remain":
                     df_table_source = df_view[df_view["REMAIN"] > 0].copy().reset_index(drop=True)
-                elif table_filter_mode.startswith("ODER OVER"):
+                elif table_filter_mode == "over":
                     df_table_source = df_view[df_view["REMAIN"] < 0].copy().reset_index(drop=True)
                 else:
                     df_table_source = df_view.copy().reset_index(drop=True)
 
                 table_df = df_table_source[display_cols].copy()
 
-                # Tính dòng TỔNG CỘNG
+                # Dòng TỔNG CỘNG: cột REMAIN chỉ cộng giá trị dương
+                # (riêng chế độ "OVER" thì cộng chính các giá trị âm đang hiển thị)
                 sum_prev = table_df["ODER REMAIN THÁNG TRƯỚC"].sum()
                 sum_order = table_df["ODER THÁNG NÀY"].sum()
                 sum_need = table_df["ODER CẦN XUẤT"].sum()
                 sum_exp = table_df["THỰC XUẤT"].sum()
-                sum_rem = table_df["REMAIN"].sum()
+                if table_filter_mode == "over":
+                    sum_rem = table_df["REMAIN"].sum()
+                else:
+                    sum_rem = table_df.loc[table_df["REMAIN"] > 0, "REMAIN"].sum()
                 if sum_order != 0:
                     sum_pct_val = round((1.0 - (sum_rem / sum_order)) * 100.0, 1)
                     sum_pct_str = f"{sum_pct_val:.1f}%" if sum_pct_val > 0 else "-"
@@ -1175,8 +1347,8 @@ if file_bytes is not None:
                     sum_pct_str = "-"
 
                 total_table_row = pd.DataFrame([{
-                    "MÃ ERP": "TỔNG CỘNG",
-                    "TÊN HÀNG": f"({len(table_df)} mã)",
+                    "MÃ ERP": TOTAL_MARK,
+                    "TÊN HÀNG": t("total_items", n=len(table_df)),
                     "MÀU SẮC": "",
                     "ODER REMAIN THÁNG TRƯỚC": sum_prev,
                     "ODER THÁNG NÀY": sum_order,
@@ -1185,94 +1357,55 @@ if file_bytes is not None:
                     "REMAIN": sum_rem,
                     "Tỷ lệ %": sum_pct_str,
                 }])
+                table_df_with_total = pd.concat([table_df, total_table_row], ignore_index=True)
 
-                table_df_with_total = pd.concat(
-                    [table_df, total_table_row], ignore_index=True
-                )
-                styled_df = table_df_with_total.style.apply(style_export_row, axis=1)
-
-                def _show_table(styled, **kwargs):
-                    if card_mode:
-                        render_item_cards(
-                            df_table_source.sort_values("REMAIN", ascending=False)
-                        )
-                    else:
-                        st.dataframe(styled, **kwargs)
-
-                _show_table(
-                    styled_df,
-                    hide_index=True,
-                    use_container_width=True,
-                    height=500,
-                    column_config={
-                        "MÃ ERP": st.column_config.TextColumn("MÃ\nERP", width="small"),
-                        "TÊN HÀNG": st.column_config.TextColumn("TÊN HÀNG", width="medium"),
-                        "MÀU SẮC": st.column_config.TextColumn("MÀU\nSẮC", width="small"),
-                        "ODER REMAIN THÁNG TRƯỚC": st.column_config.NumberColumn(
-                            "ODER REMAIN\nTHÁNG TRƯỚC", format="%d", width="small"
+                if card_mode:
+                    render_item_cards(df_table_source.sort_values("REMAIN", ascending=False))
+                else:
+                    st.markdown(
+                        html_table(
+                            table_df_with_total,
+                            headers={c: t(COLKEY[c]) for c in display_cols},
+                            row_style=pct_row_bg,
+                            is_total=lambda r: r["MÃ ERP"] == TOTAL_MARK,
+                            max_height=560,
                         ),
-                        "ODER THÁNG NÀY": st.column_config.NumberColumn(
-                            "ODER\nTHÁNG NÀY", format="%d", width="small"
-                        ),
-                        "ODER CẦN XUẤT": st.column_config.NumberColumn(
-                            "ODER\nCẦN XUẤT", format="%d", width="small"
-                        ),
-                        "THỰC XUẤT": st.column_config.NumberColumn(
-                            "THỰC\nXUẤT", format="%d", width="small"
-                        ),
-                        "REMAIN": st.column_config.NumberColumn(
-                            "REMAIN", format="%d", width="small"
-                        ),
-                        "Tỷ lệ %": st.column_config.TextColumn(
-                            "Tỷ lệ\n%", width="small"
-                        ),
-                    },
-                )
+                        unsafe_allow_html=True,
+                    )
 
                 st.markdown(
-                    f"""
-                    <div style="background:#FEF3C7; color:#111827; padding:9px 14px; border-radius:8px; font-size:12.5px; font-weight:600; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; border:1px solid #F59E0B; margin-top:6px;">
-                        <span>TỔNG ({len(table_df)} mã)</span>
-                        <span>Remain tháng trước: {int(sum_prev):,}</span>
-                        <span>Order tháng này: {int(sum_order):,}</span>
-                        <span>Order cần xuất: {int(sum_need):,}</span>
-                        <span>Thực xuất: {int(sum_exp):,}</span>
-                        <span>Remain: {int(sum_rem):,}</span>
-                        <span>Tỷ lệ: {sum_pct_str}</span>
-                    </div>
-                    """,
+                    '<div class="sum-bar">'
+                    f'<span>{t("total_label")} {t("total_items", n=len(table_df))}</span>'
+                    f'<span>{t("s_prev")}: {int(sum_prev):,}</span>'
+                    f'<span>{t("s_order")}: {int(sum_order):,}</span>'
+                    f'<span>{t("s_need")}: {int(sum_need):,}</span>'
+                    f'<span>{t("s_exp")}: {int(sum_exp):,}</span>'
+                    f'<span>{t("s_rem")}: {int(sum_rem):,}</span>'
+                    f'<span>{t("s_rate")}: {sum_pct_str}</span>'
+                    "</div>"
+                    f'<div class="note-small">{t("note_remain")}</div>',
                     unsafe_allow_html=True,
                 )
 
         with col_summary:
             with st.container(border=True):
-                st.markdown("#### Quy trình đặc biệt")
+                st.markdown(f"#### {t('special_title')}")
 
                 rem_work_days = count_remaining_working_days(m_year, m_num)
                 today_str = date.today().strftime("%d/%m/%Y")
                 if rem_work_days > 0:
                     st.markdown(
-                        f"""
-                        <div style="background:#EFF6FF; color:#1E40AF; padding:7px 10px; border-radius:8px; font-size:12px; margin-bottom:10px; border:1px solid #BFDBFE;">
-                            Từ <b>{today_str}</b> đến hết <b>{m_code}</b> (trừ CN & lễ): <b>{rem_work_days} ngày</b>
-                        </div>
-                        """,
+                        f'<div class="info-chip">{t("days_left", d=today_str, m=m_code, n=rem_work_days)}</div>',
                         unsafe_allow_html=True,
                     )
                 else:
                     st.markdown(
-                        f"""
-                        <div style="background:#F1F5F9; color:#475569; padding:7px 10px; border-radius:8px; font-size:12px; margin-bottom:10px; border:1px solid #CBD5E1;">
-                            Tháng <b>{m_code}</b> đã kết thúc (<b>0 ngày</b> còn lại)
-                        </div>
-                        """,
+                        f'<div class="info-chip off">{t("month_over", m=m_code)}</div>',
                         unsafe_allow_html=True,
                     )
 
                 if not has_special_col:
-                    st.warning(
-                        "Không tìm thấy cột **QUY TRÌNH ĐẶC BIỆT** trong file Excel."
-                    )
+                    st.warning(t("no_special_col"))
 
                 proc_series = df_table_source["QUY TRÌNH ĐẶC BIỆT"].astype(str).str.upper()
 
@@ -1305,65 +1438,58 @@ if file_bytes is not None:
                 total_special_order = sum(item[1] for item in summary_items)
                 total_special_remain = sum(item[2] for item in summary_items)
                 summary_items.append(
-                    (
-                        "TỔNG CỘNG",
-                        total_special_order,
-                        total_special_remain,
-                        format_avg(total_special_remain),
-                    )
+                    (TOTAL_MARK, total_special_order, total_special_remain, format_avg(total_special_remain))
                 )
 
                 df_special_summary = pd.DataFrame(
                     summary_items,
-                    columns=[
-                        "QUY TRÌNH ĐẶC BIỆT",
-                        "ODER THÁNG NÀY (pcs)",
-                        "TỔNG REMAIN (pcs)",
-                        "TRUNG BÌNH (pcs/ngày)",
-                    ],
+                    columns=["QUY TRÌNH ĐẶC BIỆT", "ODER THÁNG NÀY (pcs)", "TỔNG REMAIN (pcs)", "TRUNG BÌNH (pcs/ngày)"],
+                )
+                st.markdown(
+                    html_table(
+                        df_special_summary,
+                        headers={
+                            "QUY TRÌNH ĐẶC BIỆT": t("sp_col"),
+                            "ODER THÁNG NÀY (pcs)": t("sp_order"),
+                            "TỔNG REMAIN (pcs)": t("sp_remain"),
+                            "TRUNG BÌNH (pcs/ngày)": t("sp_avg"),
+                        },
+                        is_total=lambda r: r["QUY TRÌNH ĐẶC BIỆT"] == TOTAL_MARK,
+                    ),
+                    unsafe_allow_html=True,
                 )
 
-                st.dataframe(
-                    df_special_summary,
-                    hide_index=True,
-                    use_container_width=True,
-                    height=248,
-                    column_config={
-                        "QUY TRÌNH ĐẶC BIỆT": st.column_config.TextColumn(
-                            "QUY TRÌNH\nĐẶC BIỆT", width="medium"
-                        ),
-                        "ODER THÁNG NÀY (pcs)": st.column_config.NumberColumn(
-                            "ODER\nTHÁNG NÀY", format="%d", width="small"
-                        ),
-                        "TỔNG REMAIN (pcs)": st.column_config.NumberColumn(
-                            "TỔNG\nREMAIN", format="%d", width="small"
-                        ),
-                        "TRUNG BÌNH (pcs/ngày)": st.column_config.TextColumn(
-                            "TRUNG\nBÌNH", width="small"
-                        ),
-                    },
-                )
+        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
 
-        st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+        # ----- Xuất Excel (tiêu đề theo ngôn ngữ đang chọn) -----
         buffer = io.BytesIO()
+        export_headers = {c: t(COLKEY[c]) for c in display_cols}
+        export_df = table_df_with_total.copy()
+        export_df.loc[export_df["MÃ ERP"] == TOTAL_MARK, "MÃ ERP"] = t("total_label")
         with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-            sheet_exp_name = f"Bao_Cao_{m_code}"
-            table_df_with_total.to_excel(writer, index=False, sheet_name=sheet_exp_name)
+            sheet_exp_name = f"Report_{m_code}"
+            export_df.rename(columns=export_headers).to_excel(
+                writer, index=False, sheet_name=sheet_exp_name
+            )
             ws = writer.sheets[sheet_exp_name]
             fill_gray = PatternFill(start_color="E5E7EB", end_color="E5E7EB", fill_type="solid")
             fill_pink = PatternFill(start_color="FCE7F3", end_color="FCE7F3", fill_type="solid")
             fill_blue = PatternFill(start_color="E0F2FE", end_color="E0F2FE", fill_type="solid")
-            fill_total = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+            fill_total = PatternFill(start_color="FDE68A", end_color="FDE68A", fill_type="solid")
             bold_font = Font(bold=True)
+            center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+            for col_idx in range(1, len(display_cols) + 1):
+                ws.cell(row=1, column=col_idx).alignment = center
+                ws.cell(row=1, column=col_idx).font = bold_font
+                ws.column_dimensions[ws.cell(row=1, column=col_idx).column_letter].width = 18
 
             for idx_row, row_data in table_df_with_total.iterrows():
                 excel_row = idx_row + 2
-                if row_data["MÃ ERP"] == "TỔNG CỘNG":
-                    for col_idx in range(1, len(display_cols) + 1):
-                        cell = ws.cell(row=excel_row, column=col_idx)
-                        cell.fill = fill_total
-                        cell.font = bold_font
+                if row_data["MÃ ERP"] == TOTAL_MARK:
+                    row_fill, is_tot = fill_total, True
                 else:
+                    is_tot = False
                     pct_str = str(row_data["Tỷ lệ %"]).strip()
                     if pct_str == "-":
                         row_fill = fill_gray
@@ -1373,15 +1499,24 @@ if file_bytes is not None:
                             row_fill = fill_pink if pct_val <= 100 else fill_blue
                         except ValueError:
                             row_fill = fill_gray
-                    for col_idx in range(1, len(display_cols) + 1):
-                        ws.cell(row=excel_row, column=col_idx).fill = row_fill
+                for col_idx in range(1, len(display_cols) + 1):
+                    cell = ws.cell(row=excel_row, column=col_idx)
+                    cell.fill = row_fill
+                    cell.alignment = center
+                    if is_tot:
+                        cell.font = bold_font
 
-            df_special_summary.to_excel(
-                writer, index=False, sheet_name="Tong_Hop_Quy_Trinh"
-            )
+            sp_export = df_special_summary.copy()
+            sp_export.loc[sp_export["QUY TRÌNH ĐẶC BIỆT"] == TOTAL_MARK, "QUY TRÌNH ĐẶC BIỆT"] = t("total_label")
+            sp_export.rename(columns={
+                "QUY TRÌNH ĐẶC BIỆT": t("sp_col"),
+                "ODER THÁNG NÀY (pcs)": t("sp_order"),
+                "TỔNG REMAIN (pcs)": t("sp_remain"),
+                "TRUNG BÌNH (pcs/ngày)": t("sp_avg"),
+            }).to_excel(writer, index=False, sheet_name="Special_Process")
 
         st.download_button(
-            label=f"Tải xuống báo cáo xuất hàng tháng {m_code} (.xlsx)",
+            label=t("dl_export", m=m_code),
             data=buffer.getvalue(),
             file_name=f"Bao_cao_xuat_hang_Korea_{m_code}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1396,32 +1531,25 @@ if file_bytes is not None:
             opt1, opt2, opt3 = st.columns([1.2, 1.3, 1.5])
             with opt1:
                 weight_basis = st.radio(
-                    "Định mức trọng lượng (kg/pcs)",
-                    ["Fabric Weight (Trọng lượng sợi mộc)", "Weight (Trọng lượng thành phẩm)"],
+                    t("weight_label"),
+                    options=["fabric", "finish"],
+                    format_func=lambda k: t("w_fabric") if k == "fabric" else t("w_finish"),
                     index=0,
                 )
-                weight_col = (
-                    "Fabric Weight"
-                    if weight_basis.startswith("Fabric Weight")
-                    else "Weight (kg/pcs)"
-                )
+                weight_col = "Fabric Weight" if weight_basis == "fabric" else "Weight (kg/pcs)"
 
             with opt2:
                 qty_basis = st.radio(
-                    "Cơ sở tính lượng sợi cần dùng",
-                    [
-                        "Theo ODER CẦN XUẤT (chỉ tính mã > 0)",
-                        "Theo ODER THÁNG NÀY (Order gốc)",
-                    ],
+                    t("qty_label"),
+                    options=["need", "order"],
+                    format_func=lambda k: t("q_need") if k == "need" else t("q_order"),
                     index=0,
                 )
 
             with opt3:
                 all_yarns = sorted(df_info["Yarn"].dropna().unique())
                 selected_yarns = st.multiselect(
-                    "Lọc theo loại sợi (chọn nhiều)",
-                    all_yarns,
-                    placeholder="Tất cả loại sợi...",
+                    t("yarn_filter"), all_yarns, placeholder=t("yarn_ph"),
                 )
 
         yarn_base_mask = pd.Series(True, index=df_info.index)
@@ -1434,7 +1562,7 @@ if file_bytes is not None:
 
         # --- PHẦN 1: CHI TIẾT THÁNG ĐANG CHỌN ---
         df_y_cur = df_calc[yarn_base_mask].copy()
-        if qty_basis.startswith("Theo ODER CẦN XUẤT"):
+        if qty_basis == "need":
             df_y_cur["QTY_NEED"] = df_y_cur["ODER CẦN XUẤT"].clip(lower=0)
         else:
             df_y_cur["QTY_NEED"] = df_y_cur["ODER THÁNG NÀY"].clip(lower=0)
@@ -1477,132 +1605,113 @@ if file_bytes is not None:
             else 0.0
         )
 
-        st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
         kpi_row_marker()
         yk1, yk2, yk3, yk4 = st.columns(4, gap="small")
         with yk1:
             render_kpi_card(
-                "TỔNG SỢI CẦN DÙNG",
-                f"{total_yarn_need:,.1f}",
-                "kg",
-                accent="#2563EB",
-                icon="",
-                icon_bg="#EFF6FF",
-                sub=f"Tháng {m_code} ({weight_col})",
+                t("yk_need"), f"{total_yarn_need:,.1f}", "kg", "blue",
+                t("yk_need_sub", m=m_code, w=weight_col),
             )
         with yk2:
             render_kpi_card(
-                "SỢI ĐÃ XUẤT TRONG KỲ",
-                f"{total_yarn_used:,.1f}",
-                "kg",
-                accent="#10B981",
-                icon="",
-                icon_bg="#ECFDF5",
-                sub=f"Kỳ {period_text}",
+                t("yk_used"), f"{total_yarn_used:,.1f}", "kg", "green", t("kpi_exp_sub", p=period_text),
             )
         with yk3:
             render_kpi_card(
-                "SỢI CÒN CẦN THÊM",
-                f"{total_yarn_rem:,.1f}",
-                "kg",
-                accent="#F59E0B",
-                icon="",
-                icon_bg="#FFFBEB",
-                sub="Cần chuẩn bị sản xuất",
+                t("yk_rem"), f"{total_yarn_rem:,.1f}", "kg", "amber", t("yk_rem_sub"),
             )
         with yk4:
             render_kpi_card(
-                "TỶ LỆ ĐÃ DÙNG",
-                f"{yarn_pct_done}%",
-                "",
-                accent="#8B5CF6",
-                icon="",
-                icon_bg="#F5F3FF",
-                sub="Sợi đã xuất / Tổng cần dùng",
+                t("yk_rate"), f"{yarn_pct_done}%", "", "violet", t("yk_rate_sub"),
             )
 
-        st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
 
         yc_left, yc_right = st.columns([1.8, 1], gap="medium")
 
         with yc_left:
             with st.container(border=True):
-                st.markdown(f"#### Chi tiết nhu cầu sợi theo từng loại — Tháng {m_code}")
-                st.dataframe(
-                    yarn_cur_summary,
-                    hide_index=True,
-                    use_container_width=True,
-                    height=420,
-                    column_config={
-                        "SL cần sản xuất (pcs)": st.column_config.NumberColumn(format="%d"),
-                        "SL thực xuất (pcs)": st.column_config.NumberColumn(format="%d"),
-                        "Sợi cần dùng (kg)": st.column_config.NumberColumn(format="%.1f"),
-                        "Sợi đã xuất (kg)": st.column_config.NumberColumn(format="%.1f"),
-                        "Sợi còn cần (kg)": st.column_config.NumberColumn(format="%.1f"),
-                        "Tỷ trọng (%)": st.column_config.ProgressColumn(
-                            format="%.1f%%", min_value=0, max_value=100
-                        ),
-                    },
+                st.markdown(f"#### {t('yarn_detail', m=m_code)}")
+                st.markdown(
+                    html_table(
+                        yarn_cur_summary,
+                        headers={
+                            "LOẠI SỢI": t("yc_type"),
+                            "Số mã hàng": t("yc_items"),
+                            "SL cần sản xuất (pcs)": t("yc_qty"),
+                            "SL thực xuất (pcs)": t("yc_shipped"),
+                            "Sợi cần dùng (kg)": t("yc_need_kg"),
+                            "Sợi đã xuất (kg)": t("yc_used_kg"),
+                            "Sợi còn cần (kg)": t("yc_rem_kg"),
+                            "Tỷ trọng (%)": t("yc_share"),
+                        },
+                        fmt={
+                            "Sợi cần dùng (kg)": "{:,.1f}",
+                            "Sợi đã xuất (kg)": "{:,.1f}",
+                            "Sợi còn cần (kg)": "{:,.1f}",
+                            "Tỷ trọng (%)": lambda v: (
+                                f'<div class="bar"><span style="width:{min(max(float(v), 0), 100)}%"></span>'
+                                f"<b>{float(v):.1f}%</b></div>"
+                            ),
+                        },
+                        raw_cols=("Tỷ trọng (%)",),
+                        max_height=440,
+                    ),
+                    unsafe_allow_html=True,
                 )
 
         with yc_right:
             with st.container(border=True):
-                st.markdown(f"#### Tỷ trọng từng loại sợi ({m_code})")
+                st.markdown(f"#### {t('yarn_share_title', m=m_code)}")
                 pie_yarn = yarn_cur_summary[yarn_cur_summary["Sợi cần dùng (kg)"] > 0]
                 if not pie_yarn.empty:
                     fig_yarn_pie = px.pie(
                         pie_yarn,
                         names="LOẠI SỢI",
                         values="Sợi cần dùng (kg)",
-                        hole=0.62,
+                        hole=0.58,
                         color_discrete_sequence=CHART_COLORS,
+                        labels={"LOẠI SỢI": t("yc_type"), "Sợi cần dùng (kg)": t("yc_need_kg")},
                     )
                     fig_yarn_pie.update_traces(
                         textinfo="percent",
                         textposition="inside",
                         insidetextorientation="horizontal",
-                        textfont=dict(size=12, color="#FFFFFF"),
+                        textfont=dict(size=14, color="#FFFFFF"),
                         marker=dict(line=dict(color="#FFFFFF", width=2.5)),
                         hovertemplate="<b>%{label}</b><br>%{value:,.1f} kg<br>%{percent}<extra></extra>",
                     )
-                    style_fig(fig_yarn_pie, height=360)
+                    style_fig(fig_yarn_pie, height=380)
                     fig_yarn_pie.update_layout(
-                        legend=dict(
-                            orientation="h", y=-0.05, x=0.5, xanchor="center",
-                            font=dict(size=11.5),
-                        ),
                         annotations=[
                             dict(
                                 text=f"<b>{pie_yarn['Sợi cần dùng (kg)'].sum():,.0f}</b>",
-                                x=0.5, y=0.56, font=dict(size=22, color="#0F172A"),
+                                x=0.5, y=0.57, font=dict(size=24, color="#0F172A"),
                                 showarrow=False,
                             ),
                             dict(
-                                text="kg cần dùng",
-                                x=0.5, y=0.45, font=dict(size=11, color="#64748B"),
+                                text=t("pie_center_kg"),
+                                x=0.5, y=0.45, font=dict(size=12, color="#64748B"),
                                 showarrow=False,
                             ),
                         ],
                     )
-                    st.plotly_chart(
-                        fig_yarn_pie,
-                        use_container_width=True,
-                        config=PLOT_CONFIG,
-                    )
+                    st.plotly_chart(fig_yarn_pie, use_container_width=True, config=PLOT_CONFIG)
                 else:
-                    st.info("Không có nhu cầu sợi trong tháng này.")
+                    st.info(t("no_yarn"))
 
-        st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
 
         # --- PHẦN 2: TỔNG HỢP NHU CẦU SỢI THEO TỪNG THÁNG (NOV -> DEC -> JAN -> FEB) ---
         with st.container(border=True):
-            st.markdown("#### Tổng hợp lượng sợi cần dùng theo từng tháng (kg)")
+            st.markdown(f"#### {t('monthly_title')}")
 
             monthly_yarn_records = []
             for m in MONTH_ORDER:
                 df_m = compute_monthly_metrics(df_info, df_daily, m, selected_date_cols=None)
                 df_m = df_m[yarn_base_mask].copy()
-                if qty_basis.startswith("Theo ODER CẦN XUẤT"):
+                if qty_basis == "need":
                     q_need = df_m["ODER CẦN XUẤT"].clip(lower=0)
                 else:
                     q_need = df_m["ODER THÁNG NÀY"].clip(lower=0)
@@ -1627,29 +1736,32 @@ if file_bytes is not None:
                 pivot_yarn = pivot_yarn.sort_values(
                     by="TỔNG CỘNG (kg)", ascending=False
                 ).reset_index()
+                pivot_yarn.columns.name = None
 
-                total_row = {"LOẠI SỢI": "TỔNG CỘNG"}
+                total_row = {"LOẠI SỢI": TOTAL_MARK}
                 for col_m in MONTH_ORDER + ["TỔNG CỘNG (kg)"]:
                     total_row[col_m] = round(pivot_yarn[col_m].sum(), 1)
                 pivot_yarn_display = pd.concat(
                     [pivot_yarn, pd.DataFrame([total_row])], ignore_index=True
                 )
 
-                st.dataframe(
-                    pivot_yarn_display,
-                    hide_index=True,
-                    use_container_width=True,
-                    column_config={
-                        col_m: st.column_config.NumberColumn(
-                            f"{col_m} (kg)" if col_m in MONTH_ORDER else col_m,
-                            format="%.1f",
-                        )
-                        for col_m in MONTH_ORDER + ["TỔNG CỘNG (kg)"]
-                    },
+                pivot_headers = {"LOẠI SỢI": t("yc_type"), "TỔNG CỘNG (kg)": t("total_kg_col")}
+                for m in MONTH_ORDER:
+                    pivot_headers[m] = f"{m} (kg)"
+                st.markdown(
+                    html_table(
+                        pivot_yarn_display,
+                        headers=pivot_headers,
+                        fmt={c: "{:,.1f}" for c in MONTH_ORDER + ["TỔNG CỘNG (kg)"]},
+                        is_total=lambda r: r["LOẠI SỢI"] == TOTAL_MARK,
+                        max_height=460,
+                    ),
+                    unsafe_allow_html=True,
                 )
 
                 df_chart_m = df_monthly_yarn[df_monthly_yarn["Sợi cần dùng (kg)"] > 0]
                 if not df_chart_m.empty:
+                    st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
                     fig_yarn_bar = px.bar(
                         df_chart_m,
                         x="LOẠI SỢI",
@@ -1658,47 +1770,54 @@ if file_bytes is not None:
                         barmode="group",
                         category_orders={"THÁNG": MONTH_ORDER},
                         color_discrete_map=MONTH_COLORS,
+                        labels={
+                            "LOẠI SỢI": t("yc_type"),
+                            "THÁNG": t("month_col"),
+                            "Sợi cần dùng (kg)": t("yc_need_kg"),
+                        },
                     )
                     fig_yarn_bar.update_traces(
                         marker=dict(line=dict(width=0)),
                         hovertemplate="<b>%{x}</b><br>%{fullData.name}: %{y:,.1f} kg<extra></extra>",
                     )
-                    style_fig(fig_yarn_bar, height=400)
+                    style_fig(fig_yarn_bar, height=420)
                     fig_yarn_bar.update_layout(
                         bargap=0.22,
                         bargroupgap=0.06,
                         hovermode="x unified",
                         margin=dict(t=10, b=10, l=8, r=8),
                         legend=dict(
-                            title=None, orientation="h", y=1.08, x=0, xanchor="left",
-                            font=dict(size=12),
+                            title=None, orientation="h", y=1.1, x=0.5, xanchor="center",
+                            font=dict(size=14),
                         ),
                     )
                     fig_yarn_bar.update_xaxes(
                         title=None, tickangle=-30, showgrid=False,
-                        linecolor="#CBD5E1", tickfont=dict(size=11.5),
+                        linecolor="#CBD5E1", tickfont=dict(size=13),
                     )
                     fig_yarn_bar.update_yaxes(
-                        title=None, gridcolor="#E8EDF4", zeroline=False,
-                        tickformat=",.0f", ticksuffix=" kg", tickfont=dict(size=11),
+                        title=None, gridcolor="#E3ECF8", zeroline=False,
+                        tickformat=",.0f", ticksuffix=" kg", tickfont=dict(size=12.5),
                     )
-                    st.plotly_chart(
-                        fig_yarn_bar,
-                        use_container_width=True,
-                        config=PLOT_CONFIG,
-                    )
+                    st.plotly_chart(fig_yarn_bar, use_container_width=True, config=PLOT_CONFIG)
 
+                # ----- Xuất Excel báo cáo sợi -----
                 yarn_buf = io.BytesIO()
+                yarn_export = yarn_cur_summary.rename(columns={
+                    "LOẠI SỢI": t("yc_type"), "Số mã hàng": t("yc_items"),
+                    "SL cần sản xuất (pcs)": t("yc_qty"), "SL thực xuất (pcs)": t("yc_shipped"),
+                    "Sợi cần dùng (kg)": t("yc_need_kg"), "Sợi đã xuất (kg)": t("yc_used_kg"),
+                    "Sợi còn cần (kg)": t("yc_rem_kg"), "Tỷ trọng (%)": t("yc_share"),
+                })
+                pivot_export = pivot_yarn_display.copy()
+                pivot_export.loc[pivot_export["LOẠI SỢI"] == TOTAL_MARK, "LOẠI SỢI"] = t("total_label")
+                pivot_export = pivot_export.rename(columns=pivot_headers)
                 with pd.ExcelWriter(yarn_buf, engine="openpyxl") as writer:
-                    yarn_cur_summary.to_excel(
-                        writer, index=False, sheet_name=f"Chi_Tiet_Soi_{m_code}"
-                    )
-                    pivot_yarn_display.to_excel(
-                        writer, index=False, sheet_name="Tong_Hop_Theo_Thang"
-                    )
+                    yarn_export.to_excel(writer, index=False, sheet_name=f"Yarn_Detail_{m_code}")
+                    pivot_export.to_excel(writer, index=False, sheet_name="Monthly_Summary")
 
                 st.download_button(
-                    label="Tải xuống báo cáo sử dụng sợi (.xlsx)",
+                    label=t("dl_yarn"),
                     data=yarn_buf.getvalue(),
                     file_name=f"Bao_cao_su_dung_soi_Korea_{m_code}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1706,17 +1825,10 @@ if file_bytes is not None:
                 )
 else:
     st.markdown(
-        """
-        <div class="dashboard-header">
-            <div>
-                <div class="dashboard-title">BÁO CÁO XUẤT HÀNG & SỬ DỤNG SỢI KOREA</div>
-                <div class="dashboard-subtitle">Dán link Google Sheets hoặc tải lên file Excel ở thanh bên trái để bắt đầu xem báo cáo</div>
-            </div>
-        </div>
-        """,
+        f'<div class="dashboard-header"><div>'
+        f'<div class="dashboard-title">{t("header_title")}</div>'
+        f'<div class="dashboard-subtitle">{t("welcome_sub")}</div>'
+        f"</div></div>",
         unsafe_allow_html=True,
     )
-    st.info(
-        "Dán **Link Google Sheets** (đã bật chia sẻ *Bất kỳ ai có đường liên kết -> Người xem*) "
-        "hoặc chọn chế độ **Tải file Excel (.xlsx)** ở thanh bên trái."
-    )
+    st.info(t("welcome_info"))
