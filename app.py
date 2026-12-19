@@ -454,25 +454,36 @@ st.markdown(
     .info-chip.off { background: #F1F5F9; color: #475569; border-color: #CBD5E1; }
     .note-small { text-align: center; font-size: 13px; color: #64748B; margin-top: 6px; }
 
-    /* ---------- Thẻ mã hàng (chế độ Thẻ) ---------- */
+    /* ---------- Thẻ mã hàng (chế độ Thẻ, mặc định) ---------- */
+    .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
     .item-card {
-        background: #FFFFFF; border: 1px solid #D6E4FA; border-left: 6px solid var(--tone, #94A3B8);
-        border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; text-align: center;
-        box-shadow: 0 3px 10px rgba(30,64,175,0.07);
+        background: #FFFFFF; border: 1px solid #D6E4FA; border-left: 5px solid var(--tone, #94A3B8);
+        border-radius: 12px; padding: 9px 11px; text-align: center; min-width: 0;
+        box-shadow: 0 2px 8px rgba(30,64,175,0.07);
     }
-    .item-card-top { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-    .item-name { font-size: 16.5px; font-weight: 800; color: #0F172A; line-height: 1.3; }
-    .item-meta { font-size: 13.5px; color: #64748B; margin-top: 2px; }
+    .item-row { display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; min-width: 0; }
+    .item-erp {
+        flex: 0 0 auto; font-size: 12.5px; font-weight: 800; color: #1E3A8A;
+        background: #E8F0FE; padding: 2px 7px; border-radius: 6px;
+    }
+    .item-name {
+        flex: 1 1 auto; min-width: 0; font-size: 14.5px; font-weight: 800; color: #0F172A;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
+    }
+    .item-color {
+        flex: 0 1 auto; max-width: 78px; font-size: 12.5px; color: #475569; font-weight: 600;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
     .item-pct {
-        font-size: 15px; font-weight: 900; color: #0F172A; background: var(--tone-bg, #E5E7EB);
-        padding: 4px 14px; border-radius: 999px;
+        flex: 0 0 auto; font-size: 13px; font-weight: 900; color: #0F172A;
+        background: var(--tone-bg, #E5E7EB); padding: 2px 9px; border-radius: 999px;
     }
-    .item-bar { height: 9px; background: #E2E8F0; border-radius: 999px; margin: 12px 0 10px 0; overflow: hidden; }
+    .item-bar { height: 6px; background: #E2E8F0; border-radius: 999px; margin: 8px 0 7px 0; overflow: hidden; }
     .item-bar > span { display: block; height: 100%; background: var(--tone, #2563EB); border-radius: 999px; }
-    .item-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .item-grid div { background: #F1F6FE; border-radius: 10px; padding: 8px 4px; }
-    .item-grid b { display: block; font-size: 17px; color: #0F172A; }
-    .item-grid small { font-size: 11.5px; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; }
+    .item-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .item-grid div { background: #F1F6FE; border-radius: 8px; padding: 4px 2px; }
+    .item-grid b { display: block; font-size: 14.5px; color: #0F172A; line-height: 1.2; }
+    .item-grid small { font-size: 10.5px; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; }
 
     /* ---------- Nút tải xuống ---------- */
     .stDownloadButton { display: flex; justify-content: center; }
@@ -642,7 +653,7 @@ def pct_row_bg(row):
         return "#E5E7EB"
 
 
-def render_item_cards(df, max_cards=60):
+def render_item_cards(df, max_cards=150):
     """Hiển thị danh sách mã hàng dạng thẻ (thân thiện với điện thoại)."""
     if df.empty:
         st.info(t("cards_empty"))
@@ -660,12 +671,15 @@ def render_item_cards(df, max_cards=60):
                 pv = 0.0
             width = min(max(pv, 0), 100)
             tone, tone_bg = ("#0EA5E9", "#E0F2FE") if pv > 100 else ("#EC4899", "#FCE7F3")
+        name = html.escape(str(r["TÊN HÀNG"]))
+        color = html.escape(str(r["MÀU SẮC"]))
         parts.append(
             f'<div class="item-card" style="--tone:{tone}; --tone-bg:{tone_bg};">'
-            f'<div class="item-card-top">'
-            f'<div><div class="item-name">{html.escape(str(r["TÊN HÀNG"]))}</div>'
-            f'<div class="item-meta">{html.escape(str(r["MÃ ERP"]))} • {html.escape(str(r["MÀU SẮC"]))}</div></div>'
-            f'<div class="item-pct">{pct_str}</div></div>'
+            f'<div class="item-row">'
+            f'<span class="item-erp">{html.escape(str(r["MÃ ERP"]))}</span>'
+            f'<span class="item-name" title="{name}">{name}</span>'
+            f'<span class="item-color" title="{color}">{color}</span>'
+            f'<span class="item-pct">{pct_str}</span></div>'
             f'<div class="item-bar"><span style="width:{width}%;"></span></div>'
             f'<div class="item-grid">'
             f'<div><b>{int(r["ODER CẦN XUẤT"]):,}</b><small>{t("card_need")}</small></div>'
@@ -673,7 +687,7 @@ def render_item_cards(df, max_cards=60):
             f'<div><b>{int(r["REMAIN"]):,}</b><small>{t("card_rem")}</small></div>'
             f"</div></div>"
         )
-    st.markdown("".join(parts), unsafe_allow_html=True)
+    st.markdown(f'<div class="cards-grid">{"".join(parts)}</div>', unsafe_allow_html=True)
     if len(df) > max_cards:
         st.caption(t("cards_more", a=max_cards, b=len(df)))
 
@@ -1316,7 +1330,7 @@ if file_bytes is not None:
                 )
                 view_mode = st.radio(
                     "view",
-                    options=["table", "card"],
+                    options=["card", "table"],
                     format_func=lambda k: t(f"view_{k}"),
                     index=0,
                     horizontal=True,
