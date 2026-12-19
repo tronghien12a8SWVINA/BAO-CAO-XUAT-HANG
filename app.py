@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import io
+import html
 import os
 import re
 import hashlib
@@ -15,6 +16,7 @@ st.set_page_config(
     page_title="Báo Cáo Xuất Hàng & Sử Dụng Sợi Korea",
     page_icon="📊",
     layout="wide",
+    initial_sidebar_state="auto",
 )
 
 # =============================================================================
@@ -174,10 +176,171 @@ st.markdown(
         word-wrap: break-word !important;
         line-height: 1.2 !important;
     }
+
+    /* Tabs cuộn ngang khi màn hình hẹp */
+    .stTabs [data-baseweb="tab-list"] {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        scrollbar-width: none;
+    }
+    .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar { display: none; }
+    .stTabs [data-baseweb="tab"] { white-space: nowrap; }
+
+    /* Thẻ đánh dấu hàng KPI (ẩn) */
+    div[data-testid="stElementContainer"]:has(.kpi-row-marker) { display: none; }
+
+    /* Thẻ dạng card (chế độ xem di động) */
+    .item-card {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-left: 5px solid var(--tone, #94A3B8);
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin-bottom: 10px;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+    }
+    .item-card-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+    }
+    .item-name { font-size: 14px; font-weight: 700; color: #0F172A; line-height: 1.3; }
+    .item-meta { font-size: 11.5px; color: #64748B; margin-top: 2px; }
+    .item-pct {
+        font-size: 13px; font-weight: 800; color: #0F172A;
+        background: var(--tone-bg, #E5E7EB);
+        padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+    }
+    .item-bar {
+        height: 7px; background: #E2E8F0; border-radius: 999px;
+        margin: 10px 0 8px 0; overflow: hidden;
+    }
+    .item-bar > span {
+        display: block; height: 100%;
+        background: var(--tone, #2563EB); border-radius: 999px;
+    }
+    .item-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        text-align: center;
+    }
+    .item-grid div { background: #F8FAFC; border-radius: 8px; padding: 6px 4px; }
+    .item-grid b { display: block; font-size: 14px; color: #0F172A; }
+    .item-grid small { font-size: 10px; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; }
+
+    /* ===== TABLET (<= 992px) ===== */
+    @media (max-width: 992px) {
+        .dashboard-title { font-size: 21px; }
+        .kpi-value { font-size: 21px; }
+    }
+
+    /* ===== ĐIỆN THOẠI (<= 768px) ===== */
+    @media (max-width: 768px) {
+        .block-container {
+            padding: 0.8rem 0.7rem 1.5rem 0.7rem !important;
+        }
+        .dashboard-header {
+            padding: 14px 16px;
+            border-radius: 12px;
+            margin-bottom: 12px;
+        }
+        .dashboard-title { font-size: 17px; line-height: 1.25; }
+        .dashboard-subtitle { font-size: 12px; }
+        .period-badge { font-size: 11.5px; padding: 6px 11px; }
+
+        /* Lưới KPI: 2 thẻ trên 1 hàng thay vì xếp dọc từng thẻ */
+        div[data-testid="stElementContainer"]:has(.kpi-row-marker) + div[data-testid="stHorizontalBlock"] {
+            flex-wrap: wrap !important;
+            gap: 0.55rem !important;
+        }
+        div[data-testid="stElementContainer"]:has(.kpi-row-marker) + div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
+        div[data-testid="stElementContainer"]:has(.kpi-row-marker) + div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+            flex: 1 1 calc(50% - 0.55rem) !important;
+            min-width: calc(50% - 0.55rem) !important;
+            width: calc(50% - 0.55rem) !important;
+        }
+        .kpi-card { padding: 10px 11px; border-radius: 10px; }
+        .kpi-label { font-size: 10px; letter-spacing: 0.2px; }
+        .kpi-icon { width: 24px; height: 24px; font-size: 13px; }
+        .kpi-value { font-size: 18px; }
+        .kpi-unit { font-size: 11px; }
+        .kpi-sub { font-size: 10.5px; }
+        .section-kicker { font-size: 11px; }
+
+        .stTabs [data-baseweb="tab"] { padding: 7px 12px; font-size: 13px; }
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            padding: 8px 8px !important;
+        }
+        h4 { font-size: 16px !important; }
+
+        /* Nút tải xuống full-width cho dễ chạm */
+        .stDownloadButton button { width: 100%; }
+    }
+
+    /* Điện thoại rất nhỏ (<= 380px): 1 thẻ / hàng */
+    @media (max-width: 380px) {
+        div[data-testid="stElementContainer"]:has(.kpi-row-marker) + div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
+        div[data-testid="stElementContainer"]:has(.kpi-row-marker) + div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+            flex: 1 1 100% !important;
+            min-width: 100% !important;
+        }
+    }
     </style>
     """,
     unsafe_allow_html=True,
 )
+
+
+def kpi_row_marker():
+    """Đánh dấu hàng KPI kế tiếp để CSS xếp 2 thẻ / hàng trên điện thoại."""
+    st.markdown('<span class="kpi-row-marker"></span>', unsafe_allow_html=True)
+
+
+def render_item_cards(df, max_cards=60):
+    """Hiển thị danh sách mã hàng dạng thẻ (thân thiện với điện thoại)."""
+    if df.empty:
+        st.info("Không có mã hàng nào phù hợp bộ lọc.")
+        return
+    shown = df.head(max_cards)
+    html_parts = []
+    for _, r in shown.iterrows():
+        pct_str = str(r["Tỷ lệ %"]).strip()
+        if pct_str == "-":
+            tone, tone_bg, width = "#94A3B8", "#E5E7EB", 0
+        else:
+            try:
+                pv = float(pct_str.replace("%", ""))
+            except ValueError:
+                pv = 0.0
+            width = min(max(pv, 0), 100)
+            if pv > 100:
+                tone, tone_bg = "#0EA5E9", "#E0F2FE"
+            else:
+                tone, tone_bg = "#EC4899", "#FCE7F3"
+        html_parts.append(
+            f"""
+            <div class="item-card" style="--tone:{tone}; --tone-bg:{tone_bg};">
+                <div class="item-card-top">
+                    <div>
+                        <div class="item-name">{html.escape(str(r['TÊN HÀNG']))}</div>
+                        <div class="item-meta">{html.escape(str(r['MÃ ERP']))} • {html.escape(str(r['MÀU SẮC']))}</div>
+                    </div>
+                    <div class="item-pct">{pct_str}</div>
+                </div>
+                <div class="item-bar"><span style="width:{width}%;"></span></div>
+                <div class="item-grid">
+                    <div><b>{int(r['ODER CẦN XUẤT']):,}</b><small>Cần xuất</small></div>
+                    <div><b>{int(r['THỰC XUẤT']):,}</b><small>Thực xuất</small></div>
+                    <div><b>{int(r['REMAIN']):,}</b><small>Remain</small></div>
+                </div>
+            </div>
+            """
+        )
+    st.markdown("".join(html_parts), unsafe_allow_html=True)
+    if len(df) > max_cards:
+        st.caption(f"Hiển thị {max_cards}/{len(df)} mã đầu tiên. Dùng bộ lọc hoặc chuyển sang chế độ Bảng để xem đầy đủ.")
 
 
 def render_kpi_card(label, value, unit="", accent="#2563EB", icon="📊", icon_bg="#EFF6FF", sub=""):
@@ -755,6 +918,7 @@ if file_bytes is not None:
                 f'<div class="section-kicker">📌 Tổng quan tiến độ xuất hàng — Tháng {m_code}</div>',
                 unsafe_allow_html=True,
             )
+            kpi_row_marker()
             k1, k2, k3, k4 = st.columns(4, gap="small")
             with k1:
                 render_kpi_card(
@@ -802,6 +966,7 @@ if file_bytes is not None:
                 f'<div class="section-kicker">📦 Phân tích tồn dư cần xuất thêm (REMAIN &gt; 0) — Tháng {m_code}</div>',
                 unsafe_allow_html=True,
             )
+            kpi_row_marker()
             r1, r2, r3 = st.columns(3, gap="small")
             with r1:
                 render_kpi_card(
@@ -886,7 +1051,11 @@ if file_bytes is not None:
                             )
                         ],
                     )
-                    st.plotly_chart(fig_total_pie, use_container_width=True)
+                    st.plotly_chart(
+                        fig_total_pie,
+                        use_container_width=True,
+                        config={"displayModeBar": False},
+                    )
                 else:
                     st.info("Chưa có số liệu để vẽ biểu đồ tổng.")
 
@@ -905,6 +1074,16 @@ if file_bytes is not None:
                     horizontal=True,
                     label_visibility="collapsed",
                 )
+
+                view_mode = st.radio(
+                    "Kiểu hiển thị:",
+                    ["📑 Bảng (máy tính)", "🃏 Thẻ (điện thoại)"],
+                    index=0,
+                    horizontal=True,
+                    label_visibility="collapsed",
+                    key="table_view_mode",
+                )
+                card_mode = view_mode.startswith("🃏")
 
                 st.markdown(
                     """
@@ -967,7 +1146,15 @@ if file_bytes is not None:
                 )
                 styled_df = table_df_with_total.style.apply(style_export_row, axis=1)
 
-                st.dataframe(
+                def _show_table(styled, **kwargs):
+                    if card_mode:
+                        render_item_cards(
+                            df_table_source.sort_values("REMAIN", ascending=False)
+                        )
+                    else:
+                        st.dataframe(styled, **kwargs)
+
+                _show_table(
                     styled_df,
                     hide_index=True,
                     use_container_width=True,
@@ -1246,6 +1433,7 @@ if file_bytes is not None:
         )
 
         st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+        kpi_row_marker()
         yk1, yk2, yk3, yk4 = st.columns(4, gap="small")
         with yk1:
             render_kpi_card(
@@ -1325,12 +1513,16 @@ if file_bytes is not None:
                     )
                     fig_yarn_pie.update_traces(textinfo="percent+label")
                     fig_yarn_pie.update_layout(
-                        height=420,
+                        height=340,
                         margin=dict(t=10, b=10, l=10, r=10),
                         paper_bgcolor="rgba(0,0,0,0)",
                         showlegend=False,
                     )
-                    st.plotly_chart(fig_yarn_pie, use_container_width=True)
+                    st.plotly_chart(
+                        fig_yarn_pie,
+                        use_container_width=True,
+                        config={"displayModeBar": False},
+                    )
                 else:
                     st.info("Không có nhu cầu sợi trong tháng này.")
 
@@ -1404,11 +1596,22 @@ if file_bytes is not None:
                     )
                     fig_yarn_bar.update_layout(
                         xaxis_tickangle=-30,
-                        height=440,
+                        height=400,
+                        margin=dict(t=48, b=10, l=8, r=8),
                         paper_bgcolor="rgba(0,0,0,0)",
                         plot_bgcolor="rgba(0,0,0,0)",
+                        legend=dict(
+                            orientation="h", y=-0.35, x=0.5, xanchor="center"
+                        ),
+                        title=dict(font=dict(size=15)),
                     )
-                    st.plotly_chart(fig_yarn_bar, use_container_width=True)
+                    fig_yarn_bar.update_yaxes(gridcolor="#E2E8F0", title=None)
+                    fig_yarn_bar.update_xaxes(title=None)
+                    st.plotly_chart(
+                        fig_yarn_bar,
+                        use_container_width=True,
+                        config={"displayModeBar": False},
+                    )
 
                 yarn_buf = io.BytesIO()
                 with pd.ExcelWriter(yarn_buf, engine="openpyxl") as writer:
