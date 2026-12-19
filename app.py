@@ -320,23 +320,17 @@ def render_item_cards(df, max_cards=60):
             else:
                 tone, tone_bg = "#EC4899", "#FCE7F3"
         html_parts.append(
-            f"""
-            <div class="item-card" style="--tone:{tone}; --tone-bg:{tone_bg};">
-                <div class="item-card-top">
-                    <div>
-                        <div class="item-name">{html.escape(str(r['TÊN HÀNG']))}</div>
-                        <div class="item-meta">{html.escape(str(r['MÃ ERP']))} • {html.escape(str(r['MÀU SẮC']))}</div>
-                    </div>
-                    <div class="item-pct">{pct_str}</div>
-                </div>
-                <div class="item-bar"><span style="width:{width}%;"></span></div>
-                <div class="item-grid">
-                    <div><b>{int(r['ODER CẦN XUẤT']):,}</b><small>Cần xuất</small></div>
-                    <div><b>{int(r['THỰC XUẤT']):,}</b><small>Thực xuất</small></div>
-                    <div><b>{int(r['REMAIN']):,}</b><small>Remain</small></div>
-                </div>
-            </div>
-            """
+            f'<div class="item-card" style="--tone:{tone}; --tone-bg:{tone_bg};">'
+            f'<div class="item-card-top"><div>'
+            f'<div class="item-name">{html.escape(str(r["TÊN HÀNG"]))}</div>'
+            f'<div class="item-meta">{html.escape(str(r["MÃ ERP"]))} • {html.escape(str(r["MÀU SẮC"]))}</div>'
+            f'</div><div class="item-pct">{pct_str}</div></div>'
+            f'<div class="item-bar"><span style="width:{width}%;"></span></div>'
+            f'<div class="item-grid">'
+            f'<div><b>{int(r["ODER CẦN XUẤT"]):,}</b><small>Cần xuất</small></div>'
+            f'<div><b>{int(r["THỰC XUẤT"]):,}</b><small>Thực xuất</small></div>'
+            f'<div><b>{int(r["REMAIN"]):,}</b><small>Remain</small></div>'
+            f'</div></div>'
         )
     st.markdown("".join(html_parts), unsafe_allow_html=True)
     if len(df) > max_cards:
