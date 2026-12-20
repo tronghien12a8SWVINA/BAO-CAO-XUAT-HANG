@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+import inspect
 import io
 import html
 import numbers
@@ -183,6 +184,21 @@ TR = {
         "처음 {a}/{b}개 품목만 표시합니다. 필터를 사용하거나 표 보기로 전환하세요.",
     ),
     "cards_empty": _t("Không có mã hàng nào phù hợp bộ lọc.", "No items match the filters.", "필터에 맞는 품목이 없습니다."),
+    "search_ph": _t("Tìm mã ERP, tên hàng hoặc màu...", "Search ERP code, item or color...", "ERP 코드, 품명 또는 색상 검색..."),
+    "sort_label": _t("Sắp xếp", "Sort", "정렬"),
+    "sort_file": _t("Thứ tự trong file gốc", "Original file order", "원본 파일 순서"),
+    "sort_remain": _t("REMAIN giảm dần", "REMAIN high → low", "잔량 많은 순"),
+    "sort_pct": _t("Tỷ lệ % giảm dần", "Rate % high → low", "달성률 높은 순"),
+    "sort_need": _t("ODER CẦN XUẤT giảm dần", "ORDER TO SHIP high → low", "출하 필요 수량 많은 순"),
+    "showing": _t("Đang hiển thị {a} / {b} mã", "Showing {a} / {b} items", "{b}개 중 {a}개 표시 중"),
+    "more_btn": _t("Xem thêm {n} mã", "Show {n} more", "{n}개 더 보기"),
+    "err_format": _t(
+        "Không đọc được dữ liệu từ sheet này. Vui lòng kiểm tra đúng mẫu file (tiêu đề ở dòng 3, dữ liệu từ dòng 4). Chi tiết: {ex}",
+        "Cannot read data from this sheet. Please check the file template (headers on row 3, data from row 4). Details: {ex}",
+        "이 시트의 데이터를 읽을 수 없습니다. 파일 양식(3행 제목, 4행부터 데이터)을 확인하세요. 상세: {ex}",
+    ),
+    "err_empty": _t("Sheet này chưa có dòng dữ liệu nào.", "This sheet has no data rows.", "이 시트에 데이터 행이 없습니다."),
+    "data_updated": _t("Dữ liệu cập nhật lúc {t}", "Data updated at {t}", "데이터 업데이트: {t}"),
     "special_title": _t("Quy trình đặc biệt", "Special processes", "특수 공정"),
     "days_left": _t(
         "Từ <b>{d}</b> đến hết <b>{m}</b> (trừ CN & lễ): <b>{n} ngày</b>",
@@ -395,6 +411,7 @@ st.markdown(
     .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"],
     [data-testid="stTabs"] [data-baseweb="tab-highlight"], [data-testid="stTabs"] [data-baseweb="tab-border"],
     [data-testid="stTabs"] [role="tablist"] > :not([role="tab"]) { display: none !important; }
+    [data-testid="stTabs"] [class*="SelectionIndicator"] { display: none !important; }
     [data-testid="stTabs"] [role="tab"] p { font-size: 15.5px; font-weight: 800; color: inherit; margin: 0; }
 
     /* ---------- Khung trắng ---------- */
@@ -485,6 +502,11 @@ st.markdown(
     .item-grid b { display: block; font-size: 14.5px; color: #0F172A; line-height: 1.2; }
     .item-grid small { font-size: 10.5px; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; }
 
+    .item-card { transition: transform 0.12s ease, box-shadow 0.12s ease; }
+    .item-card:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(30,64,175,0.16); }
+    .count-badge { text-align: center; font-size: 13.5px; font-weight: 700; color: #475569; margin: 2px 0 10px 0; }
+    .updated-note { font-size: 13px; color: #DBF4FF; opacity: 0.92; }
+
     /* ---------- Nút tải xuống ---------- */
     .stDownloadButton { display: flex; justify-content: center; }
     .stDownloadButton button {
@@ -551,6 +573,19 @@ CHART_COLORS = [
 MONTH_COLORS = {"NOV": "#06B6D4", "DEC": "#2563EB", "JAN": "#8B5CF6", "FEB": "#EC4899"}
 PLOT_CONFIG = {"displayModeBar": False}
 
+
+def _has_width(fn):
+    try:
+        return "width" in inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+# use_container_width đã bị loại bỏ ở Streamlit mới -> tự chọn tham số phù hợp phiên bản
+STRETCH_PLOT = {"width": "stretch"} if _has_width(st.plotly_chart) else {"use_container_width": True}
+STRETCH_BTN = {"width": "stretch"} if _has_width(st.button) else {"use_container_width": True}
+CARDS_STEP = 60
+
 THEMES = {
     "blue": ("#1D4ED8", "#3B82F6"),
     "green": ("#059669", "#34D399"),
@@ -605,33 +640,31 @@ def html_table(df, headers=None, fmt=None, row_style=None, raw_cols=(), max_heig
     """Bảng HTML căn giữa, cỡ chữ lớn, tiêu đề cố định, cuộn ngang trên điện thoại."""
     headers = headers or {}
     fmt = fmt or {}
-    head = "".join(
-        f"<th>{html.escape(str(headers.get(c, c)))}</th>" for c in df.columns
-    )
+    cols = list(df.columns)
+    head = "".join(f"<th>{html.escape(str(headers.get(c, c)))}</th>" for c in cols)
+    columns = [df[c].tolist() for c in cols]
+    total_label = t("total_label")
     body = []
-    for _, r in df.iterrows():
+    for row_vals in zip(*columns):
+        r = dict(zip(cols, row_vals))
         total = bool(is_total(r)) if is_total else False
         style = row_style(r) if (row_style and not total) else ""
         cells = []
-        for c in df.columns:
-            v = r[c]
+        for c, v in zip(cols, row_vals):
             cls = ""
             if c in raw_cols and c in fmt:
                 txt = fmt[c](v)
-            else:
-                if isinstance(v, numbers.Number) and not isinstance(v, bool):
-                    if pd.isna(v):
-                        txt = "-"
-                    else:
-                        f = fmt.get(c)
-                        txt = f(v) if callable(f) else (f.format(v) if f else f"{v:,.0f}")
-                        if v < 0:
-                            cls = ' class="neg"'
+            elif isinstance(v, numbers.Number) and not isinstance(v, bool):
+                if pd.isna(v):
+                    txt = "-"
                 else:
-                    sv = str(v)
-                    if sv == TOTAL_MARK:
-                        sv = t("total_label")
-                    txt = html.escape(sv)
+                    f = fmt.get(c)
+                    txt = f(v) if callable(f) else (f.format(v) if f else f"{v:,.0f}")
+                    if v < 0:
+                        cls = ' class="neg"'
+            else:
+                sv = str(v)
+                txt = html.escape(total_label if sv == TOTAL_MARK else sv)
             cells.append(f"<td{cls}>{txt}</td>")
         tr_attr = ' class="total"' if total else (f' style="background:{style};"' if style else "")
         body.append(f"<tr{tr_attr}>{''.join(cells)}</tr>")
@@ -653,15 +686,20 @@ def pct_row_bg(row):
         return "#E5E7EB"
 
 
-def render_item_cards(df, max_cards=150):
-    """Hiển thị danh sách mã hàng dạng thẻ (thân thiện với điện thoại)."""
+def render_item_cards(df, max_cards=CARDS_STEP):
+    """Thẻ mã hàng theo ĐÚNG thứ tự của df (mặc định = thứ tự trong file gốc)."""
     if df.empty:
         st.info(t("cards_empty"))
         return
     shown = df.head(max_cards)
+    lbl_need, lbl_exp, lbl_rem = t("card_need"), t("card_exp"), t("card_rem")
     parts = []
-    for _, r in shown.iterrows():
-        pct_str = str(r["Tỷ lệ %"]).strip()
+    for erp, nm, col, pct_str, need, exp, rem in zip(
+        shown["MÃ ERP"].tolist(), shown["TÊN HÀNG"].tolist(), shown["MÀU SẮC"].tolist(),
+        shown["Tỷ lệ %"].tolist(), shown["ODER CẦN XUẤT"].tolist(),
+        shown["THỰC XUẤT"].tolist(), shown["REMAIN"].tolist(),
+    ):
+        pct_str = str(pct_str).strip()
         if pct_str == "-":
             tone, tone_bg, width = "#94A3B8", "#E5E7EB", 0
         else:
@@ -671,25 +709,103 @@ def render_item_cards(df, max_cards=150):
                 pv = 0.0
             width = min(max(pv, 0), 100)
             tone, tone_bg = ("#0EA5E9", "#E0F2FE") if pv > 100 else ("#EC4899", "#FCE7F3")
-        name = html.escape(str(r["TÊN HÀNG"]))
-        color = html.escape(str(r["MÀU SẮC"]))
+        name = html.escape(str(nm))
+        color = html.escape(str(col))
         parts.append(
             f'<div class="item-card" style="--tone:{tone}; --tone-bg:{tone_bg};">'
             f'<div class="item-row">'
-            f'<span class="item-erp">{html.escape(str(r["MÃ ERP"]))}</span>'
+            f'<span class="item-erp">{html.escape(str(erp))}</span>'
             f'<span class="item-name" title="{name}">{name}</span>'
             f'<span class="item-color" title="{color}">{color}</span>'
             f'<span class="item-pct">{pct_str}</span></div>'
             f'<div class="item-bar"><span style="width:{width}%;"></span></div>'
             f'<div class="item-grid">'
-            f'<div><b>{int(r["ODER CẦN XUẤT"]):,}</b><small>{t("card_need")}</small></div>'
-            f'<div><b>{int(r["THỰC XUẤT"]):,}</b><small>{t("card_exp")}</small></div>'
-            f'<div><b>{int(r["REMAIN"]):,}</b><small>{t("card_rem")}</small></div>'
+            f'<div><b>{int(need):,}</b><small>{lbl_need}</small></div>'
+            f'<div><b>{int(exp):,}</b><small>{lbl_exp}</small></div>'
+            f'<div><b>{int(rem):,}</b><small>{lbl_rem}</small></div>'
             f"</div></div>"
         )
     st.markdown(f'<div class="cards-grid">{"".join(parts)}</div>', unsafe_allow_html=True)
-    if len(df) > max_cards:
-        st.caption(t("cards_more", a=max_cards, b=len(df)))
+
+
+def _more_cards():
+    st.session_state["cards_limit"] = st.session_state.get("cards_limit", CARDS_STEP) + CARDS_STEP
+
+
+@st.cache_data(show_spinner=False)
+def build_shipment_xlsx(table_df_with_total, sp_df, display_cols, m_code, lang):
+    """Dựng file Excel báo cáo xuất hàng (được cache để không dựng lại ở mỗi lần tương tác)."""
+    buffer = io.BytesIO()
+    export_headers = {c: t(COLKEY[c]) for c in display_cols}
+    export_df = table_df_with_total.copy()
+    export_df.loc[export_df["MÃ ERP"] == TOTAL_MARK, "MÃ ERP"] = t("total_label")
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        sheet_exp_name = f"Report_{m_code}"
+        export_df.rename(columns=export_headers).to_excel(writer, index=False, sheet_name=sheet_exp_name)
+        ws = writer.sheets[sheet_exp_name]
+        fill_gray = PatternFill(start_color="E5E7EB", end_color="E5E7EB", fill_type="solid")
+        fill_pink = PatternFill(start_color="FCE7F3", end_color="FCE7F3", fill_type="solid")
+        fill_blue = PatternFill(start_color="E0F2FE", end_color="E0F2FE", fill_type="solid")
+        fill_total = PatternFill(start_color="FDE68A", end_color="FDE68A", fill_type="solid")
+        bold_font = Font(bold=True)
+        center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+        for col_idx in range(1, len(display_cols) + 1):
+            ws.cell(row=1, column=col_idx).alignment = center
+            ws.cell(row=1, column=col_idx).font = bold_font
+            ws.column_dimensions[ws.cell(row=1, column=col_idx).column_letter].width = 18
+
+        erp_list = table_df_with_total["MÃ ERP"].tolist()
+        pct_list = table_df_with_total["Tỷ lệ %"].tolist()
+        for idx_row, (erp, pct_raw) in enumerate(zip(erp_list, pct_list)):
+            excel_row = idx_row + 2
+            is_tot = erp == TOTAL_MARK
+            if is_tot:
+                row_fill = fill_total
+            else:
+                pct_str = str(pct_raw).strip()
+                if pct_str == "-":
+                    row_fill = fill_gray
+                else:
+                    try:
+                        row_fill = fill_pink if float(pct_str.replace("%", "")) <= 100 else fill_blue
+                    except ValueError:
+                        row_fill = fill_gray
+            for col_idx in range(1, len(display_cols) + 1):
+                cell = ws.cell(row=excel_row, column=col_idx)
+                cell.fill = row_fill
+                cell.alignment = center
+                if is_tot:
+                    cell.font = bold_font
+
+        sp_export = sp_df.copy()
+        sp_export.loc[sp_export["QUY TRÌNH ĐẶC BIỆT"] == TOTAL_MARK, "QUY TRÌNH ĐẶC BIỆT"] = t("total_label")
+        sp_export.rename(columns={
+            "QUY TRÌNH ĐẶC BIỆT": t("sp_col"),
+            "ODER THÁNG NÀY (pcs)": t("sp_order"),
+            "TỔNG REMAIN (pcs)": t("sp_remain"),
+            "TRUNG BÌNH (pcs/ngày)": t("sp_avg"),
+        }).to_excel(writer, index=False, sheet_name="Special_Process")
+    return buffer.getvalue()
+
+
+@st.cache_data(show_spinner=False)
+def build_yarn_xlsx(yarn_cur_summary, pivot_yarn_display, pivot_headers, m_code, lang):
+    """Dựng file Excel báo cáo sợi (cache theo dữ liệu + ngôn ngữ)."""
+    yarn_buf = io.BytesIO()
+    yarn_export = yarn_cur_summary.rename(columns={
+        "LOẠI SỢI": t("yc_type"), "Số mã hàng": t("yc_items"),
+        "SL cần sản xuất (pcs)": t("yc_qty"), "SL thực xuất (pcs)": t("yc_shipped"),
+        "Sợi cần dùng (kg)": t("yc_need_kg"), "Sợi đã xuất (kg)": t("yc_used_kg"),
+        "Sợi còn cần (kg)": t("yc_rem_kg"), "Tỷ trọng (%)": t("yc_share"),
+    })
+    pivot_export = pivot_yarn_display.copy()
+    pivot_export.loc[pivot_export["LOẠI SỢI"] == TOTAL_MARK, "LOẠI SỢI"] = t("total_label")
+    pivot_export = pivot_export.rename(columns=pivot_headers)
+    with pd.ExcelWriter(yarn_buf, engine="openpyxl") as writer:
+        yarn_export.to_excel(writer, index=False, sheet_name=f"Yarn_Detail_{m_code}")
+        pivot_export.to_excel(writer, index=False, sheet_name="Monthly_Summary")
+    return yarn_buf.getvalue()
 
 
 # =============================================================================
@@ -778,7 +894,7 @@ def extract_gsheet_id(url: str):
     return None
 
 
-@st.cache_data(ttl=30, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def fetch_gsheet_bytes(sheet_id: str):
     """Tải toàn bộ Google Sheet dưới dạng file .xlsx (giữ nguyên tất cả các Sheet)."""
     export_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=xlsx"
@@ -924,25 +1040,26 @@ def compute_monthly_metrics(df_info, df_daily, m_code, selected_date_cols=None):
         df_calc["ODER THÁNG NÀY"] + df_calc["ODER REMAIN THÁNG TRƯỚC"]
     )
 
-    if selected_date_cols is not None and len(selected_date_cols) > 0:
-        df_calc["THỰC XUẤT"] = df_daily[selected_date_cols].sum(axis=1)
-    else:
+    if selected_date_cols is None:
+        # Không có dữ liệu xuất theo ngày -> dùng tổng xuất của tháng trong cột Export_*
         df_calc["THỰC XUẤT"] = df_calc[f"Export_{m_code}"]
+    elif len(selected_date_cols) == 0:
+        # Khoảng ngày được chọn không có cột dữ liệu -> chưa xuất gì
+        df_calc["THỰC XUẤT"] = 0.0
+    else:
+        df_calc["THỰC XUẤT"] = df_daily[selected_date_cols].sum(axis=1)
 
     df_calc["REMAIN"] = df_calc["ODER CẦN XUẤT"] - df_calc["THỰC XUẤT"]
 
-    def calc_pct_num(row):
-        ord_m = row["ODER THÁNG NÀY"]
-        rem = row["REMAIN"]
-        if ord_m == 0:
-            return None
-        val = (1.0 - (rem / ord_m)) * 100.0
-        return round(val, 1)
-
-    df_calc["PCT_NUM"] = df_calc.apply(calc_pct_num, axis=1)
-    df_calc["Tỷ lệ %"] = df_calc["PCT_NUM"].apply(
-        lambda v: f"{v:.1f}%" if (pd.notna(v) and v > 0) else "-"
-    )
+    ord_vals = df_calc["ODER THÁNG NÀY"].tolist()
+    rem_vals = df_calc["REMAIN"].tolist()
+    pct_vals = [
+        float("nan") if o == 0 else round((1.0 - (r / o)) * 100.0, 1)
+        for o, r in zip(ord_vals, rem_vals)
+    ]
+    df_calc["PCT_NUM"] = pd.Series(pct_vals, index=df_calc.index, dtype="float64")
+    df_calc["Tỷ lệ %"] = [f"{v:.1f}%" if v > 0 else "-" for v in pct_vals]  # NaN > 0 là False -> "-"
+    return df_calc
     return df_calc
 
 
@@ -984,11 +1101,11 @@ if data_source == "gs":
     )
 
     c_save, c_refresh = st.sidebar.columns(2)
-    if c_save.button(t("btn_save"), use_container_width=True):
+    if c_save.button(t("btn_save"), **STRETCH_BTN):
         if gsheet_url.strip():
             save_gsheet_url(gsheet_url.strip())
             st.sidebar.success(t("saved_ok"))
-    if c_refresh.button(t("btn_refresh"), use_container_width=True):
+    if c_refresh.button(t("btn_refresh"), **STRETCH_BTN):
         fetch_gsheet_bytes.clear()
         st.rerun()
 
@@ -1042,10 +1159,21 @@ if active_sheet_id and auto_refresh_sec > 0 and hasattr(st, "fragment"):
     _watch_gsheet_changes()
 
 if file_bytes is not None:
-    sheet_names = get_sheet_names_from_bytes(file_bytes)
+    try:
+        sheet_names = get_sheet_names_from_bytes(file_bytes)
+    except Exception as ex:
+        st.error(t("err_format", ex=ex))
+        st.stop()
     selected_sheet = st.sidebar.selectbox(t("sheet_label"), sheet_names)
 
-    df_info, df_daily, has_special_col = load_and_clean_data(file_bytes, selected_sheet)
+    try:
+        df_info, df_daily, has_special_col = load_and_clean_data(file_bytes, selected_sheet)
+    except Exception as ex:
+        st.error(t("err_format", ex=ex))
+        st.stop()
+    if df_info.empty:
+        st.warning(t("err_empty"))
+        st.stop()
 
     # --- SIDEBAR: CHỌN THÁNG & NGÀY BÁO CÁO ---
     st.sidebar.header(t("period_header"))
@@ -1066,14 +1194,12 @@ if file_bytes is not None:
     m_year = m_cfg["year"]
     m_num = m_cfg["month"]
 
-    month_date_cols = [
-        col for col in df_daily.columns
-        if pd.to_datetime(col).year == m_year
-        and pd.to_datetime(col).month == m_num
-    ]
+    _daily_idx = pd.to_datetime(pd.Index(df_daily.columns))
+    _in_month = (_daily_idx.year == m_year) & (_daily_idx.month == m_num)
+    month_date_cols = list(df_daily.columns[_in_month])
+    month_dates = [d.date() for d in _daily_idx[_in_month]]
 
     if month_date_cols:
-        month_dates = [pd.to_datetime(d).date() for d in month_date_cols]
         min_d, max_d = min(month_dates), max(month_dates)
 
         start_d = st.sidebar.date_input(
@@ -1086,12 +1212,11 @@ if file_bytes is not None:
             start_d, end_d = end_d, start_d
 
         selected_date_cols = [
-            col for col in month_date_cols
-            if start_d <= pd.to_datetime(col).date() <= end_d
+            col for col, d in zip(month_date_cols, month_dates) if start_d <= d <= end_d
         ]
     else:
         start_d, end_d = None, None
-        selected_date_cols = []
+        selected_date_cols = None  # dùng tổng xuất của tháng
         st.sidebar.info(t("no_daily", m=m_code))
 
     # Tính dữ liệu cho tháng đang chọn
@@ -1181,7 +1306,8 @@ if file_bytes is not None:
         f'<div><div class="dashboard-title">{t("header_title")}</div>'
         f'<div class="dashboard-subtitle">{t("header_sub")}</div></div>'
         f'<div class="period-badge">{t("period_badge", m=selected_month_label, p=period_text)}</div>'
-        f"</div>",
+        + (f'<div class="updated-note">{t("data_updated", t=last_updated_str)}</div>' if last_updated_str else "")
+        + "</div>",
         unsafe_allow_html=True,
     )
 
@@ -1308,7 +1434,7 @@ if file_bytes is not None:
                             ),
                         ],
                     )
-                    st.plotly_chart(fig_total_pie, use_container_width=True, config=PLOT_CONFIG)
+                    st.plotly_chart(fig_total_pie, config=PLOT_CONFIG, **STRETCH_PLOT)
                 else:
                     st.info(t("no_chart"))
 
@@ -1339,6 +1465,18 @@ if file_bytes is not None:
                 )
                 card_mode = view_mode == "card"
 
+                fs1, fs2 = st.columns([2, 1])
+                search_q = fs1.text_input(
+                    "search", placeholder=t("search_ph"), label_visibility="collapsed", key="item_search",
+                )
+                sort_key = fs2.selectbox(
+                    "sort",
+                    options=["file", "remain", "pct", "need"],
+                    format_func=lambda k: f"{t('sort_label')}: {t(f'sort_{k}')}",
+                    label_visibility="collapsed",
+                    key="item_sort",
+                )
+
                 st.markdown(
                     '<div class="legend-row">'
                     f'<span><i class="sw" style="background:#CBD5E1"></i>{t("legend_gray")}</span>'
@@ -1359,6 +1497,23 @@ if file_bytes is not None:
                     df_table_source = df_view[df_view["REMAIN"] < 0].copy().reset_index(drop=True)
                 else:
                     df_table_source = df_view.copy().reset_index(drop=True)
+
+                # Tìm kiếm theo mã ERP / tên hàng / màu sắc (áp dụng cho bảng, thẻ, dòng tổng, quy trình đặc biệt)
+                q = (search_q or "").strip().lower()
+                if q:
+                    hay = (
+                        df_table_source["MÃ ERP"].astype(str) + " "
+                        + df_table_source["TÊN HÀNG"].astype(str) + " "
+                        + df_table_source["MÀU SẮC"].astype(str)
+                    ).str.lower()
+                    df_table_source = df_table_source[hay.str.contains(q, regex=False)].reset_index(drop=True)
+
+                # Mặc định giữ nguyên THỨ TỰ TRONG FILE GỐC; chỉ đổi khi người dùng chọn
+                sort_cols = {"remain": "REMAIN", "pct": "PCT_NUM", "need": "ODER CẦN XUẤT"}
+                if sort_key in sort_cols:
+                    df_table_source = df_table_source.sort_values(
+                        sort_cols[sort_key], ascending=False, na_position="last", kind="stable"
+                    ).reset_index(drop=True)
 
                 table_df = df_table_source[display_cols].copy()
 
@@ -1391,8 +1546,25 @@ if file_bytes is not None:
                 }])
                 table_df_with_total = pd.concat([table_df, total_table_row], ignore_index=True)
 
+                # Số thẻ hiển thị: reset về mặc định khi đổi bộ lọc / tìm kiếm / sắp xếp
+                _sig = (table_filter_mode, q, sort_key, m_code, len(df_table_source), selected_sheet)
+                if st.session_state.get("cards_sig") != _sig:
+                    st.session_state["cards_sig"] = _sig
+                    st.session_state["cards_limit"] = CARDS_STEP
+                cards_limit = st.session_state.get("cards_limit", CARDS_STEP)
+                shown_n = min(len(df_table_source), cards_limit) if card_mode else len(df_table_source)
+                st.markdown(
+                    f'<div class="count-badge">{t("showing", a=shown_n, b=len(df_table_source))}</div>',
+                    unsafe_allow_html=True,
+                )
+
                 if card_mode:
-                    render_item_cards(df_table_source.sort_values("REMAIN", ascending=False))
+                    render_item_cards(df_table_source, cards_limit)
+                    if len(df_table_source) > cards_limit:
+                        st.button(
+                            t("more_btn", n=min(CARDS_STEP, len(df_table_source) - cards_limit)),
+                            key="cards_more", on_click=_more_cards, **STRETCH_BTN,
+                        )
                 else:
                     st.markdown(
                         html_table(
@@ -1493,63 +1665,12 @@ if file_bytes is not None:
 
         st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
 
-        # ----- Xuất Excel (tiêu đề theo ngôn ngữ đang chọn) -----
-        buffer = io.BytesIO()
-        export_headers = {c: t(COLKEY[c]) for c in display_cols}
-        export_df = table_df_with_total.copy()
-        export_df.loc[export_df["MÃ ERP"] == TOTAL_MARK, "MÃ ERP"] = t("total_label")
-        with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-            sheet_exp_name = f"Report_{m_code}"
-            export_df.rename(columns=export_headers).to_excel(
-                writer, index=False, sheet_name=sheet_exp_name
-            )
-            ws = writer.sheets[sheet_exp_name]
-            fill_gray = PatternFill(start_color="E5E7EB", end_color="E5E7EB", fill_type="solid")
-            fill_pink = PatternFill(start_color="FCE7F3", end_color="FCE7F3", fill_type="solid")
-            fill_blue = PatternFill(start_color="E0F2FE", end_color="E0F2FE", fill_type="solid")
-            fill_total = PatternFill(start_color="FDE68A", end_color="FDE68A", fill_type="solid")
-            bold_font = Font(bold=True)
-            center = Alignment(horizontal="center", vertical="center", wrap_text=True)
-
-            for col_idx in range(1, len(display_cols) + 1):
-                ws.cell(row=1, column=col_idx).alignment = center
-                ws.cell(row=1, column=col_idx).font = bold_font
-                ws.column_dimensions[ws.cell(row=1, column=col_idx).column_letter].width = 18
-
-            for idx_row, row_data in table_df_with_total.iterrows():
-                excel_row = idx_row + 2
-                if row_data["MÃ ERP"] == TOTAL_MARK:
-                    row_fill, is_tot = fill_total, True
-                else:
-                    is_tot = False
-                    pct_str = str(row_data["Tỷ lệ %"]).strip()
-                    if pct_str == "-":
-                        row_fill = fill_gray
-                    else:
-                        try:
-                            pct_val = float(pct_str.replace("%", ""))
-                            row_fill = fill_pink if pct_val <= 100 else fill_blue
-                        except ValueError:
-                            row_fill = fill_gray
-                for col_idx in range(1, len(display_cols) + 1):
-                    cell = ws.cell(row=excel_row, column=col_idx)
-                    cell.fill = row_fill
-                    cell.alignment = center
-                    if is_tot:
-                        cell.font = bold_font
-
-            sp_export = df_special_summary.copy()
-            sp_export.loc[sp_export["QUY TRÌNH ĐẶC BIỆT"] == TOTAL_MARK, "QUY TRÌNH ĐẶC BIỆT"] = t("total_label")
-            sp_export.rename(columns={
-                "QUY TRÌNH ĐẶC BIỆT": t("sp_col"),
-                "ODER THÁNG NÀY (pcs)": t("sp_order"),
-                "TỔNG REMAIN (pcs)": t("sp_remain"),
-                "TRUNG BÌNH (pcs/ngày)": t("sp_avg"),
-            }).to_excel(writer, index=False, sheet_name="Special_Process")
+        # ----- Xuất Excel (tiêu đề theo ngôn ngữ đang chọn; được cache) -----
+        export_bytes = build_shipment_xlsx(table_df_with_total, df_special_summary, display_cols, m_code, LANG)
 
         st.download_button(
             label=t("dl_export", m=m_code),
-            data=buffer.getvalue(),
+            data=export_bytes,
             file_name=f"Bao_cao_xuat_hang_Korea_{m_code}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             type="primary",
@@ -1729,7 +1850,7 @@ if file_bytes is not None:
                             ),
                         ],
                     )
-                    st.plotly_chart(fig_yarn_pie, use_container_width=True, config=PLOT_CONFIG)
+                    st.plotly_chart(fig_yarn_pie, config=PLOT_CONFIG, **STRETCH_PLOT)
                 else:
                     st.info(t("no_yarn"))
 
@@ -1831,26 +1952,14 @@ if file_bytes is not None:
                         title=None, gridcolor="#E3ECF8", zeroline=False,
                         tickformat=",.0f", ticksuffix=" kg", tickfont=dict(size=12.5),
                     )
-                    st.plotly_chart(fig_yarn_bar, use_container_width=True, config=PLOT_CONFIG)
+                    st.plotly_chart(fig_yarn_bar, config=PLOT_CONFIG, **STRETCH_PLOT)
 
-                # ----- Xuất Excel báo cáo sợi -----
-                yarn_buf = io.BytesIO()
-                yarn_export = yarn_cur_summary.rename(columns={
-                    "LOẠI SỢI": t("yc_type"), "Số mã hàng": t("yc_items"),
-                    "SL cần sản xuất (pcs)": t("yc_qty"), "SL thực xuất (pcs)": t("yc_shipped"),
-                    "Sợi cần dùng (kg)": t("yc_need_kg"), "Sợi đã xuất (kg)": t("yc_used_kg"),
-                    "Sợi còn cần (kg)": t("yc_rem_kg"), "Tỷ trọng (%)": t("yc_share"),
-                })
-                pivot_export = pivot_yarn_display.copy()
-                pivot_export.loc[pivot_export["LOẠI SỢI"] == TOTAL_MARK, "LOẠI SỢI"] = t("total_label")
-                pivot_export = pivot_export.rename(columns=pivot_headers)
-                with pd.ExcelWriter(yarn_buf, engine="openpyxl") as writer:
-                    yarn_export.to_excel(writer, index=False, sheet_name=f"Yarn_Detail_{m_code}")
-                    pivot_export.to_excel(writer, index=False, sheet_name="Monthly_Summary")
+                # ----- Xuất Excel báo cáo sợi (được cache) -----
+                yarn_bytes = build_yarn_xlsx(yarn_cur_summary, pivot_yarn_display, pivot_headers, m_code, LANG)
 
                 st.download_button(
                     label=t("dl_yarn"),
-                    data=yarn_buf.getvalue(),
+                    data=yarn_bytes,
                     file_name=f"Bao_cao_su_dung_soi_Korea_{m_code}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     type="primary",
