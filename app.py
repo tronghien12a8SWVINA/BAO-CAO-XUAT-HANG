@@ -36,7 +36,7 @@ def _t(vi, en, ko):
 TR = {
     "lang_label": _t("Ngôn ngữ", "Language", "언어"),
     "src_header": _t("Nguồn dữ liệu", "Data source", "데이터 소스"),
-    "src_gs": _t("Google Sheets (Tự động cập nhật)", "Google Sheets (auto-sync)", "Google Sheets (자동 동기화)"),
+    "src_gs": _t("Google Sheets / Drive (Tự động cập nhật)", "Google Sheets / Drive (auto-sync)", "Google Sheets / Drive (자동 동기화)"),
     "src_erp": _t("Link báo cáo ERP (CSV, mạng nội bộ)", "ERP report link (CSV, internal network)", "ERP 보고서 링크 (CSV, 사내망)"),
     "src_xlsx": _t("Tải file Excel / CSV", "Upload Excel / CSV file", "Excel / CSV 파일 업로드"),
     "erp_link": _t("Link báo cáo ERP", "ERP report link", "ERP 보고서 링크"),
@@ -84,12 +84,26 @@ TR = {
     "erp_http_other": _t("Máy chủ ERP trả về lỗi HTTP {code}. Báo IT kèm ảnh chụp màn hình.", "The ERP server returned HTTP {code}. Tell IT with a screenshot.", "ERP 서버가 HTTP {code} 오류를 반환했습니다. 스크린샷과 함께 IT에 알려 주세요."),
     "erp_not_csv": _t("Máy chủ trả về trang web thay vì CSV. Hãy dùng link có &format=csv.", "The server returned a web page instead of CSV. Use a link with &format=csv.", "서버가 CSV 대신 웹 페이지를 반환했습니다. &format=csv 링크를 사용하세요."),
     "erp_empty": _t("Bảng trống, 0 dòng. Thường do tham số để trống (ví dụ TopN=): bỏ tham số đó hoặc điền giá trị.", "Empty table, 0 rows. Usually caused by an empty parameter (e.g. TopN=): remove it or give a value.", "빈 표 (0행). 보통 빈 매개변수(예: TopN=) 때문입니다: 제거하거나 값을 입력하세요."),
-    "gs_link": _t("Link Google Sheets", "Google Sheets link", "Google Sheets 링크"),
+    "gs_link": _t("Link Google Sheets / Google Drive", "Google Sheets / Google Drive link", "Google Sheets / Google Drive 링크"),
     "gs_help": _t(
-        "Mở Google Sheets → Chia sẻ → 'Bất kỳ ai có đường liên kết' (Người xem) rồi dán link vào đây.",
-        "Open Google Sheets → Share → 'Anyone with the link' (Viewer), then paste the link here.",
-        "Google Sheets 열기 → 공유 → '링크가 있는 모든 사용자'(뷰어) 설정 후 링크를 붙여넣으세요.",
+        "Dán link Google Sheets hoặc link file Excel (.xlsx) lưu trên Google Drive. Chia sẻ file: 'Bất kỳ ai có đường liên kết' (Người xem).",
+        "Paste a Google Sheets link, or the link of an Excel (.xlsx) file stored on Google Drive. Share it as 'Anyone with the link' (Viewer).",
+        "Google Sheets 링크 또는 Google Drive에 저장된 Excel(.xlsx) 파일 링크를 붙여넣으세요. '링크가 있는 모든 사용자'(뷰어)로 공유하세요.",
     ),
+    "err_perm_drive": _t(
+        "Không đọc được file trên Google Drive. Hãy chia sẻ file ở chế độ 'Bất kỳ ai có đường liên kết' (Người xem) và dán đúng link của file.",
+        "Cannot read the file on Google Drive. Share it as 'Anyone with the link' (Viewer) and paste the file's own link.",
+        "Google Drive 파일을 읽을 수 없습니다. '링크가 있는 모든 사용자'(뷰어)로 공유하고 파일 자체의 링크를 붙여넣으세요.",
+    ),
+    "ship_src_drive": _t("File CSV hóa đơn trên Google Drive", "Invoice CSV file on Google Drive", "Google Drive의 송장 CSV 파일"),
+    "ship_drive_link": _t("Link file CSV hóa đơn trên Drive", "Invoice CSV link on Drive", "Drive의 송장 CSV 링크"),
+    "ship_drive_help": _t(
+        "File commercial-invoice-by-order.csv do tool tự động lưu vào Drive. Chuột phải file → Chia sẻ → 'Bất kỳ ai có đường liên kết' (Người xem) → Sao chép đường liên kết.",
+        "The commercial-invoice-by-order.csv saved to Drive by the download tool. Right-click → Share → 'Anyone with the link' (Viewer) → Copy link.",
+        "다운로드 도구가 Drive에 저장한 commercial-invoice-by-order.csv. 우클릭 → 공유 → '링크가 있는 모든 사용자'(뷰어) → 링크 복사.",
+    ),
+    "ship_connected_drive": _t("Đã kết nối file hóa đơn trên Drive • Cập nhật: {t}", "Invoice file on Drive connected • Updated: {t}", "Drive 송장 파일 연결됨 • 업데이트: {t}"),
+    "ship_drive_bad_link": _t("Link chưa đúng. Cần link file Drive (drive.google.com/file/d/...) hoặc link Google Sheets.", "Invalid link. Use a Drive file link (drive.google.com/file/d/...) or a Google Sheets link.", "링크가 올바르지 않습니다. Drive 파일 링크(drive.google.com/file/d/...) 또는 Google Sheets 링크를 사용하세요."),
     "btn_save": _t("Lưu link", "Save link", "링크 저장"),
     "saved_ok": _t("Đã lưu link mặc định!", "Default link saved!", "기본 링크가 저장되었습니다!"),
     "btn_refresh": _t("Làm mới ngay", "Refresh now", "지금 새로고침"),
@@ -98,11 +112,12 @@ TR = {
     "auto_60": _t("Mỗi 1 phút", "Every 1 minute", "1분마다"),
     "auto_300": _t("Mỗi 5 phút", "Every 5 minutes", "5분마다"),
     "auto_0": _t("Tắt (chỉ làm mới thủ công)", "Off (manual refresh only)", "끄기 (수동 새로고침만)"),
+    "syncing_erp": _t("Đang lấy số xuất hàng từ ERP...", "Fetching shipments from ERP...", "ERP에서 출고 데이터를 가져오는 중..."),
     "syncing": _t("Đang đồng bộ dữ liệu từ Google Sheets...", "Syncing data from Google Sheets...", "Google Sheets에서 데이터 동기화 중..."),
     "connected": _t(
-        "Đã kết nối Google Sheets • Cập nhật: **{t}**",
-        "Connected to Google Sheets • Updated: **{t}**",
-        "Google Sheets 연결됨 • 업데이트: **{t}**",
+        "Đã kết nối Google • Cập nhật: **{t}**",
+        "Connected to Google • Updated: **{t}**",
+        "Google 연결됨 • 업데이트: **{t}**",
     ),
     "err_perm": _t(
         "Không thể đọc file từ Google Sheets. Vui lòng bật quyền chia sẻ 'Bất kỳ ai có đường liên kết -> Người xem' cho file này.",
@@ -127,10 +142,46 @@ TR = {
     "date_from": _t("Từ ngày", "From date", "시작일"),
     "date_to": _t("Đến ngày", "To date", "종료일"),
     "no_daily": _t(
-        "Chưa có dữ liệu xuất theo ngày trong tháng {m}.",
-        "No daily shipment data for {m} yet.",
-        "{m}의 일별 출하 데이터가 아직 없습니다.",
+        "Chưa có hóa đơn xuất hàng từ ERP trong tháng {m}: thực xuất = 0.",
+        "No shipment invoices from ERP in {m} yet: shipped = 0.",
+        "{m}에는 ERP 출고 송장이 아직 없습니다: 출고 = 0.",
     ),
+    "ship_header": _t("Dữ liệu xuất hàng (ERP)", "Shipment data (ERP)", "출고 데이터 (ERP)"),
+    "ship_src_erp": _t("Link API ERP (hóa đơn xuất hàng)", "ERP API link (shipment invoices)", "ERP API 링크 (출고 송장)"),
+    "ship_src_csv": _t("Tải file CSV hóa đơn từ ERP", "Upload ERP invoice CSV file", "ERP 송장 CSV 파일 업로드"),
+    "ship_upload": _t("Chọn file CSV hóa đơn (commercial-invoice-by-order)", "Choose invoice CSV (commercial-invoice-by-order)", "송장 CSV 선택 (commercial-invoice-by-order)"),
+    "ship_auto_range": _t(
+        "Tự đặt khoảng ngày (SDATE/EDATE) theo các tháng của báo cáo",
+        "Set the date range (SDATE/EDATE) automatically from the report months",
+        "보고서 월 기준으로 기간(SDATE/EDATE) 자동 설정",
+    ),
+    "ship_range_note": _t("Khoảng ngày lấy từ ERP: {a} → {b}", "Date range requested from ERP: {a} → {b}", "ERP 조회 기간: {a} → {b}"),
+    "ship_loaded": _t(
+        "Hóa đơn ERP: {rows} dòng • ngày {a} → {b} • khớp {n} mã hàng ({q} pcs)",
+        "ERP invoices: {rows} rows • {a} → {b} • matched {n} items ({q} pcs)",
+        "ERP 송장: {rows}행 • {a} → {b} • {n}개 품목 일치 ({q} pcs)",
+    ),
+    "ship_none": _t(
+        "Chưa có dữ liệu xuất hàng: dán link API ERP hoặc tải file CSV hóa đơn. Khi chưa có, thực xuất tạm tính bằng 0.",
+        "No shipment data yet: paste the ERP API link or upload the invoice CSV. Until then shipped is shown as 0.",
+        "출고 데이터가 없습니다: ERP API 링크를 붙여넣거나 송장 CSV를 업로드하세요. 그 전에는 출고가 0으로 표시됩니다.",
+    ),
+    "ship_missing": _t(
+        "File hóa đơn thiếu cột bắt buộc: {cols}. Cần có ItemCode, DateInvoice, PcsQty.",
+        "The invoice file lacks required column(s): {cols}. ItemCode, DateInvoice and PcsQty are required.",
+        "송장 파일에 필수 열이 없습니다: {cols}. ItemCode, DateInvoice, PcsQty가 필요합니다.",
+    ),
+    "ship_unmatched": _t(
+        "{n} mã trong hóa đơn không có trong danh sách báo cáo ({q} pcs): đã bỏ qua.",
+        "{n} invoice item code(s) are not in the report list ({q} pcs): ignored.",
+        "송장의 {n}개 품목 코드가 보고서 목록에 없습니다 ({q} pcs): 제외됨.",
+    ),
+    "ship_bad_rows": _t(
+        "{n} dòng bị bỏ do ngày hoặc số lượng không hợp lệ.",
+        "{n} row(s) skipped because of an invalid date or quantity.",
+        "날짜 또는 수량이 올바르지 않아 {n}행을 제외했습니다.",
+    ),
+    "ship_updated": _t("Số xuất (ERP) cập nhật lúc {t}", "Shipments (ERP) updated at {t}", "출고(ERP) 업데이트: {t}"),
     "filter_header": _t("Bộ lọc sản phẩm", "Product filters", "제품 필터"),
     "f_items": _t("Tên sản phẩm (chọn nhiều)", "Item name (multi-select)", "품명 (다중 선택)"),
     "f_items_ph": _t("Chọn một hoặc nhiều sản phẩm...", "Choose one or more items...", "품목을 하나 이상 선택..."),
@@ -921,54 +972,85 @@ def count_remaining_working_days(year: int, month: int, ref_date: date = None) -
 
 
 GSHEET_CONFIG_FILE = "gsheet_link.txt"
+INVOICE_CONFIG_FILE = "invoice_link.txt"
 
 
-def load_saved_gsheet_url() -> str:
-    if os.path.exists(GSHEET_CONFIG_FILE):
+def load_saved_link(path: str) -> str:
+    if os.path.exists(path):
         try:
-            with open(GSHEET_CONFIG_FILE, "r", encoding="utf-8") as f:
+            with open(path, "r", encoding="utf-8") as f:
                 return f.read().strip()
         except Exception:
             return ""
     return ""
 
 
-def save_gsheet_url(url: str):
+def save_link_to(path: str, url: str):
     try:
-        with open(GSHEET_CONFIG_FILE, "w", encoding="utf-8") as f:
+        with open(path, "w", encoding="utf-8") as f:
             f.write(url.strip())
     except Exception:
         pass
 
 
-def extract_gsheet_id(url: str):
-    if not url:
+def load_saved_gsheet_url() -> str:
+    return load_saved_link(GSHEET_CONFIG_FILE)
+
+
+def save_gsheet_url(url: str):
+    save_link_to(GSHEET_CONFIG_FILE, url)
+
+
+def parse_google_link(url: str, bare_kind: str = "sheet"):
+    """Nhận dạng link Google: ("sheet", id) cho Google Sheets, ("drive", id) cho file lưu trên Drive.
+    Dán trực tiếp ID thì coi là loại bare_kind. Không nhận ra -> None."""
+    u = (url or "").strip()
+    if not u:
         return None
-    match = re.search(r"/spreadsheets/d/([a-zA-Z0-9-_]+)", url.strip())
-    if match:
-        return match.group(1)
-    # Trường hợp người dùng dán trực tiếp Spreadsheet ID
-    if re.fullmatch(r"[a-zA-Z0-9-_]{20,}", url.strip()):
-        return url.strip()
+    m = re.search(r"/spreadsheets/d/([\w-]+)", u)
+    if m:
+        return "sheet", m.group(1)
+    m = (re.search(r"drive\.google\.com/file/d/([\w-]+)", u)
+         or re.search(r"drive\.google\.com/(?:open|uc)\?(?:[^#\s]*&)?id=([\w-]+)", u)
+         or re.search(r"drive\.usercontent\.google\.com/download\?(?:[^#\s]*&)?id=([\w-]+)", u))
+    if m:
+        return "drive", m.group(1)
+    if re.fullmatch(r"[\w-]{20,}", u):
+        return bare_kind, u
     return None
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
-def fetch_gsheet_bytes(sheet_id: str):
-    """Tải toàn bộ Google Sheet dưới dạng file .xlsx (giữ nguyên tất cả các Sheet)."""
-    export_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=xlsx"
-    req = urllib.request.Request(
-        export_url,
-        headers={"User-Agent": "Mozilla/5.0"},
-    )
-    with urllib.request.urlopen(req, timeout=25) as resp:
-        data_bytes = resp.read()
-    # Kiểm tra xem Google có trả về trang đăng nhập HTML thay vì file xlsx không
-    if data_bytes[:2] != b"PK":
-        raise PermissionError("gsheet_not_shared")
-    fetched_time = datetime.now().strftime("%H:%M:%S %d/%m/%Y")
-    data_hash = hashlib.md5(data_bytes).hexdigest()
-    return data_bytes, fetched_time, data_hash
+def extract_gsheet_id(url: str):
+    ref = parse_google_link(url)
+    return ref[1] if ref else None
+
+
+def _http_get(url: str, timeout: int = 40) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def _looks_html(b: bytes) -> bool:
+    return b.lstrip()[:15].lower().startswith((b"<!doctype", b"<html"))
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def fetch_google_file(ref: str):
+    """Tải file từ Google: ref = 'sheet:<id>' (xuất xlsx) hoặc 'drive:<id>' (file bất kỳ lưu trên Drive, vd .xlsx/.csv).
+    Trả về (bytes, giờ tải, md5)."""
+    kind, fid = ref.split(":", 1)
+    if kind == "sheet":
+        data_bytes = _http_get(f"https://docs.google.com/spreadsheets/d/{fid}/export?format=xlsx", 25)
+        if data_bytes[:2] != b"PK":   # Google trả về trang đăng nhập thay vì file xlsx
+            raise PermissionError("gsheet_not_shared")
+    else:
+        data_bytes = _http_get(f"https://drive.google.com/uc?export=download&id={fid}")
+        if _looks_html(data_bytes):   # có thể là trang xác nhận: thử máy chủ tải trực tiếp
+            data_bytes = _http_get(f"https://drive.usercontent.google.com/download?id={fid}&export=download&confirm=t")
+        if _looks_html(data_bytes) or not data_bytes:
+            raise PermissionError("drive_not_shared")
+    return data_bytes, datetime.now().strftime("%H:%M:%S %d/%m/%Y"), hashlib.md5(data_bytes).hexdigest()
 
 
 def mask_key(text) -> str:
@@ -1026,6 +1108,146 @@ def fetch_erp_bytes(url: str):
         raise ValueError("erp_empty")
     fetched_time = datetime.now().strftime("%H:%M:%S %d/%m/%Y")
     return data_bytes, fetched_time, hashlib.md5(data_bytes).hexdigest()
+
+
+def _fmt_date_like(sample: str, d: date) -> str:
+    """Định dạng ngày d giống mẫu sample đang có trong link (yyyy-mm-dd, yyyymmdd hoặc mm/dd/yyyy)."""
+    sample = (sample or "").strip()
+    if re.fullmatch(r"\d{8}", sample):
+        return d.strftime("%Y%m%d")
+    if re.fullmatch(r"\d{1,2}/\d{1,2}/\d{4}", sample):
+        return d.strftime("%m/%d/%Y")
+    return d.strftime("%Y-%m-%d")
+
+
+def set_erp_date_range(url: str, d_from: date, d_to: date) -> str:
+    """Đặt tham số SDATE/EDATE của link ERP (giữ nguyên định dạng ngày đang dùng trong link)."""
+    parts = urlsplit(url)
+    pairs = parse_qsl(parts.query, keep_blank_values=True)
+    sample = {k.lower(): v for k, v in pairs}
+    out, seen = [], set()
+    for k, v in pairs:
+        kl = k.lower()
+        if kl == "sdate":
+            out.append((k, _fmt_date_like(v, d_from)))
+            seen.add("sdate")
+        elif kl == "edate":
+            out.append((k, _fmt_date_like(v, d_to)))
+            seen.add("edate")
+        else:
+            out.append((k, v))
+    if "sdate" not in seen:
+        out.append(("SDATE", _fmt_date_like(sample.get("sdate", ""), d_from)))
+    if "edate" not in seen:
+        out.append(("EDATE", _fmt_date_like(sample.get("edate", ""), d_to)))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(out), ""))
+
+
+class InvoiceFormatError(ValueError):
+    def __init__(self, missing):
+        super().__init__("invoice columns missing: " + ", ".join(missing))
+        self.missing = list(missing)
+
+
+INVOICE_COLS = {"itemcode": "ItemCode", "dateinvoice": "DateInvoice", "pcsqty": "PcsQty"}
+
+
+def norm_item_code(v) -> str:
+    """Chuẩn hoá mã hàng để đối chiếu: bỏ khoảng trắng, đuôi .0 và các số 0 đứng đầu (008899 == 8899)."""
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return ""
+    s_ = str(v).strip().upper()
+    if s_ in ("", "NAN", "NONE", "NULL"):
+        return ""
+    if re.fullmatch(r"\d+\.0+", s_):
+        s_ = s_.split(".")[0]
+    return s_.lstrip("0") or "0"
+
+
+@st.cache_data(show_spinner=False)
+def parse_invoice_bytes(file_bytes: bytes):
+    """Đọc báo cáo hóa đơn xuất hàng của ERP (CSV hoặc Excel). Chỉ dùng 3 cột:
+    ItemCode (mã hàng), DateInvoice (ngày xuất), PcsQty (số lượng pcs).
+    Trả về (bảng [code, day, qty] đã cộng gộp theo mã + ngày, thống kê)."""
+    if file_bytes[:2] == b"PK":
+        raw = pd.read_excel(io.BytesIO(file_bytes), dtype=str).fillna("")
+    else:
+        try:
+            text = file_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = file_bytes.decode("cp1252", errors="replace")
+        raw = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False)
+    names = {re.sub(r"[^a-z0-9]", "", str(c).lower()): c for c in raw.columns}
+    missing = [label for key, label in INVOICE_COLS.items() if key not in names]
+    if missing:
+        raise InvoiceFormatError(missing)
+    inv = pd.DataFrame({
+        "code": raw[names["itemcode"]].map(norm_item_code),
+        "d_raw": raw[names["dateinvoice"]].astype(str).str.strip(),
+        "q_raw": raw[names["pcsqty"]].astype(str).str.replace(",", "", regex=False).str.strip(),
+    })
+    day = pd.to_datetime(inv["d_raw"], format="%Y%m%d", errors="coerce")
+    left = day.isna() & (inv["d_raw"] != "")
+    if left.any():
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            day[left] = pd.to_datetime(inv.loc[left, "d_raw"], errors="coerce")
+    inv["day"] = day.dt.normalize()
+    inv["qty"] = pd.to_numeric(inv["q_raw"], errors="coerce")
+    bad = inv["day"].isna() | inv["qty"].isna() | (inv["code"] == "")
+    stats = {
+        "rows": int(len(inv)),
+        "bad_rows": int(bad.sum()),
+        "d_min": inv.loc[~bad, "day"].min() if (~bad).any() else None,
+        "d_max": inv.loc[~bad, "day"].max() if (~bad).any() else None,
+    }
+    good = inv.loc[~bad, ["code", "day", "qty"]]
+    grouped = good.groupby(["code", "day"], as_index=False)["qty"].sum()
+    return grouped, stats
+
+
+def split_item_codes(v) -> list:
+    """Một ô ERP SW CODE có thể chứa nhiều mã ngăn bởi ; , | hoặc khoảng trắng (vd '8970;014652').
+    Trả về danh sách mã đã chuẩn hoá, không trùng, giữ thứ tự."""
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return []
+    out = []
+    for part in re.split(r"[;,|\s]+", str(v)):
+        c = norm_item_code(part)
+        if c and c not in out:
+            out.append(c)
+    return out
+
+
+def build_daily_from_invoices(grouped, df_info):
+    """Ghép số xuất theo ItemCode (so với ERP SW CODE) và ngày DateInvoice vào đúng dòng của df_info.
+    Trả về (df_daily: mỗi cột là một ngày yyyy-mm-dd, cùng chỉ mục với df_info, thống kê)."""
+    # Mỗi dòng báo cáo có thể có nhiều mã (8970;014652): số xuất của dòng = TỔNG PcsQty của tất cả các mã đó.
+    pairs = (
+        pd.DataFrame({"row": df_info.index, "code": df_info["ERP SW CODE"].map(split_item_codes)})
+        .explode("code")
+        .dropna(subset=["code"])
+        .drop_duplicates("code")                  # một mã chỉ thuộc về dòng đầu tiên chứa nó
+    )
+    in_list = grouped["code"].isin(set(pairs["code"]))
+    matched = grouped[in_list].merge(pairs, on="code")
+    if matched.empty:
+        daily = pd.DataFrame(index=df_info.index)
+    else:
+        pv = matched.assign(day=matched["day"].dt.strftime("%Y-%m-%d")).pivot_table(
+            index="row", columns="day", values="qty", aggfunc="sum", fill_value=0.0
+        )
+        pv = pv.reindex(sorted(pv.columns), axis=1)
+        daily = pv.reindex(df_info.index).fillna(0.0)
+    un = grouped[~in_list]
+    stats = {
+        "matched_items": int(matched["row"].nunique()),   # số dòng báo cáo có số xuất
+        "matched_pcs": float(matched["qty"].sum()),
+        "unmatched_items": int(un["code"].nunique()),
+        "unmatched_pcs": float(un["qty"].sum()),
+    }
+    return daily, stats
 
 
 def parse_csv_raw(file_bytes: bytes) -> pd.DataFrame:
@@ -1105,20 +1327,25 @@ def detect_month_blocks(raw_df):
 
 
 def assign_years(month_nums, ref_date):
-    """Suy ra năm của từng tháng: tháng đầu là mốc gần nhất không sau ngày sớm nhất trong các cột ngày,
-    sang tháng nhỏ hơn hoặc bằng tháng trước (DEC -> JAN) thì tăng 1 năm."""
-    m0 = month_nums[0]
-    ref_start = date(ref_date.year, ref_date.month, 1)
-    cands = [date(ref_date.year + dy, m0, 1) for dy in (-1, 0, 1)]
-    ok = [c for c in cands if c <= ref_start]
-    years = [max(ok).year if ok else min(cands).year]
-    for k in range(1, len(month_nums)):
-        years.append(years[-1] + (1 if month_nums[k] <= month_nums[k - 1] else 0))
-    return years
+    """Suy ra năm của từng tháng: sang tháng nhỏ hơn hoặc bằng tháng trước (DEC -> JAN) thì tăng 1 năm.
+    Năm bắt đầu được chọn sao cho dải tháng chứa tháng hiện tại (hoặc gần tháng hiện tại nhất)."""
+    ref_i = ref_date.year * 12 + ref_date.month - 1
+    best = None
+    for y0 in (ref_date.year - 1, ref_date.year, ref_date.year + 1):
+        years = [y0]
+        for k in range(1, len(month_nums)):
+            years.append(years[-1] + (1 if month_nums[k] <= month_nums[k - 1] else 0))
+        first_i = years[0] * 12 + month_nums[0] - 1
+        last_i = years[-1] * 12 + month_nums[-1] - 1
+        dist = 0 if first_i <= ref_i <= last_i else min(abs(ref_i - first_i), abs(ref_i - last_i))
+        key = (dist, abs(ref_i - first_i))
+        if best is None or key < best[0]:
+            best = (key, years)
+    return best[1]
 
 
 @st.cache_data
-def load_and_clean_data(file_bytes: bytes, sheet_name: str, is_csv: bool = False):
+def load_and_clean_data(file_bytes: bytes, sheet_name: str, is_csv: bool = False, ref_day: str = ""):
     if is_csv:
         raw_df = parse_csv_raw(file_bytes)
     else:
@@ -1137,28 +1364,15 @@ def load_and_clean_data(file_bytes: bytes, sheet_name: str, is_csv: bool = False
             {"month": mn, "order_col": ci, "export_col": export_by_month.get(mn)}
             for ci, mn in order_run
         ]
-        date_start = (export_run or order_run)[-1][0] + 1
     else:
         month_defs = [
             {"month": m["month"], "order_col": 8 + k, "export_col": 12 + k, "year": m["year"], "code": m["code"]}
             for k, m in enumerate(LEGACY_MONTHS)
         ]
-        date_start = 16
 
-    # ---- Các cột ngày xuất hàng (bỏ qua ô không phải ngày, ví dụ cột 'Quy trình đặc biệt') ----
-    parsed_dates = []
-    for ci in range(date_start, raw_df.shape[1]):
-        v = header_row2.iloc[ci]
-        if isinstance(v, (int, float)) and not isinstance(v, bool):
-            continue
-        if isinstance(v, str) and not re.search(r"\d", v):
-            continue   # chữ thuần (tên tháng, nhãn) không phải ngày
-        d = pd.to_datetime(v, errors="coerce")
-        if pd.notna(d) and 2000 <= d.year <= 2100:
-            parsed_dates.append((ci, d))
-
+    # Năm của từng tháng suy ra từ ngày hôm nay (số xuất hàng nay lấy từ ERP, không đọc cột xuất nhập tay)
     if blocks is not None:
-        ref = min((d for _, d in parsed_dates), default=pd.Timestamp(date.today()))
+        ref = pd.Timestamp(ref_day) if ref_day else pd.Timestamp(date.today())
         years = assign_years([m["month"] for m in month_defs], ref)
         used = set()
         for m, y in zip(month_defs, years):
@@ -1175,8 +1389,6 @@ def load_and_clean_data(file_bytes: bytes, sheet_name: str, is_csv: bool = False
     df_info = data.iloc[:, :8].rename(columns=fixed_cols).copy()
     for m in month_defs:
         df_info[f"Order_{m['code']}"] = data.iloc[:, m["order_col"]]
-        ec = m["export_col"]
-        df_info[f"Export_{m['code']}"] = data.iloc[:, ec] if ec is not None else 0.0
     df_info["Item Name"] = df_info["Item Name"].ffill()
 
     valid_mask = df_info["ERP SW CODE"].notna() | df_info["New ERP Code"].notna()
@@ -1208,12 +1420,12 @@ def load_and_clean_data(file_bytes: bytes, sheet_name: str, is_csv: bool = False
 
     num_cols = ["Weight (kg/pcs)", "Fabric Weight", "REMAIN_INIT"]
     for m in month_defs:
-        num_cols += [f"Order_{m['code']}", f"Export_{m['code']}"]
+        num_cols.append(f"Order_{m['code']}")
     for col in num_cols:
         df_info[col] = pd.to_numeric(df_info[col], errors="coerce").fillna(0)
 
     df_info["ERP SW CODE"] = (
-        df_info["ERP SW CODE"].astype(str).str.replace(".0", "", regex=False)
+        df_info["ERP SW CODE"].astype(str).str.strip().str.replace(r"\.0(?=$|[;,|\s])", "", regex=True)
     )
     df_info["New ERP Code"] = df_info["New ERP Code"].astype(str)
     df_info["Item Name"] = df_info["Item Name"].fillna("N/A").astype(str)
@@ -1222,21 +1434,8 @@ def load_and_clean_data(file_bytes: bytes, sheet_name: str, is_csv: bool = False
         df_info["Yarn"].fillna("N/A").astype(str).str.strip().str.upper()
     )
 
-    date_data = data.loc[valid_mask].reset_index(drop=True)
-    daily_dict = {}
-    for ci, parsed_date in parsed_dates:
-        date_str = parsed_date.strftime("%Y-%m-%d")
-        col_num = pd.to_numeric(date_data.iloc[:, ci], errors="coerce").fillna(0)
-        if date_str in daily_dict:
-            daily_dict[date_str] += col_num
-        else:
-            daily_dict[date_str] = col_num
-
-    df_daily = pd.DataFrame(daily_dict)
-    df_daily = df_daily.reindex(sorted(df_daily.columns), axis=1)
-
     months = [{"code": m["code"], "year": m["year"], "month": m["month"]} for m in month_defs]
-    return df_info, df_daily, has_special_col, months
+    return df_info, has_special_col, months
 
 
 def compute_monthly_metrics(df_info, df_daily, m_code, selected_date_cols=None):
@@ -1251,10 +1450,9 @@ def compute_monthly_metrics(df_info, df_daily, m_code, selected_date_cols=None):
     df_calc = df_info.copy()
     prev_balance = df_calc["REMAIN_INIT"].copy()
 
-    # Thực xuất của các tháng trước: lấy từ CÁC CỘT NGÀY (số liệu gốc) nếu tháng đó có cột ngày;
-    # chỉ dùng cột công thức "xuất theo tháng" khi tháng đó chưa có cột ngày nào.
-    # (Cột công thức trong file gốc có thể lệch/trỏ sai dòng nên không dùng làm nguồn chính.)
+    # Thực xuất của từng tháng = tổng số lượng các hóa đơn ERP có DateInvoice trong tháng đó (df_daily).
     daily_idx = pd.to_datetime(pd.Index(df_daily.columns)) if len(df_daily.columns) else None
+    _zero = pd.Series(0.0, index=df_calc.index)
 
     def month_export(code):
         ym = MONTH_META.get(code)
@@ -1262,7 +1460,7 @@ def compute_monthly_metrics(df_info, df_daily, m_code, selected_date_cols=None):
             cols = df_daily.columns[(daily_idx.year == ym[0]) & (daily_idx.month == ym[1])]
             if len(cols):
                 return df_daily[list(cols)].sum(axis=1)
-        return df_calc[f"Export_{code}"]
+        return _zero
 
     target_idx = MONTH_ORDER.index(m_code)
     for prev_m in MONTH_ORDER[:target_idx]:
@@ -1282,10 +1480,10 @@ def compute_monthly_metrics(df_info, df_daily, m_code, selected_date_cols=None):
     )
 
     if selected_date_cols is None:
-        # Không có dữ liệu xuất theo ngày -> dùng tổng xuất của tháng trong cột Export_*
-        df_calc["THỰC XUẤT"] = df_calc[f"Export_{m_code}"]
+        # Không chọn khoảng ngày -> tính cả tháng
+        df_calc["THỰC XUẤT"] = month_export(m_code)
     elif len(selected_date_cols) == 0:
-        # Khoảng ngày được chọn không có cột dữ liệu -> chưa xuất gì
+        # Khoảng ngày được chọn không có hóa đơn -> chưa xuất gì
         df_calc["THỰC XUẤT"] = 0.0
     else:
         df_calc["THỰC XUẤT"] = df_daily[selected_date_cols].sum(axis=1)
@@ -1300,7 +1498,6 @@ def compute_monthly_metrics(df_info, df_daily, m_code, selected_date_cols=None):
     ]
     df_calc["PCT_NUM"] = pd.Series(pct_vals, index=df_calc.index, dtype="float64")
     df_calc["Tỷ lệ %"] = [f"{v:.1f}%" if v > 0 else "-" for v in pct_vals]  # NaN > 0 là False -> "-"
-    return df_calc
     return df_calc
 
 
@@ -1320,12 +1517,12 @@ LANG = lang_code
 
 st.sidebar.header(t("src_header"))
 _erp_default = default_erp_url()
-SRC_LABEL = {"gs": "src_gs", "erp": "src_erp", "file": "src_xlsx"}
+SRC_LABEL = {"gs": "src_gs", "file": "src_xlsx"}
 data_source = st.sidebar.radio(
     "src",
-    options=["gs", "erp", "file"],
+    options=["gs", "file"],
     format_func=lambda k: t(SRC_LABEL[k]),
-    index=1 if _erp_default else 0,
+    index=0,
     label_visibility="collapsed",
 )
 
@@ -1351,7 +1548,7 @@ if data_source == "gs":
             save_gsheet_url(gsheet_url.strip())
             st.sidebar.success(t("saved_ok"))
     if c_refresh.button(t("btn_refresh"), **STRETCH_BTN):
-        fetch_gsheet_bytes.clear()
+        fetch_google_file.clear()
         st.rerun()
 
     auto_refresh_sec = st.sidebar.selectbox(
@@ -1363,73 +1560,26 @@ if data_source == "gs":
     )
 
     if gsheet_url.strip():
-        _gs_id = extract_gsheet_id(gsheet_url)
+        _gs_ref = parse_google_link(gsheet_url, "sheet")
+        _gs_id = f"{_gs_ref[0]}:{_gs_ref[1]}" if _gs_ref else None
         if _gs_id:
             if gsheet_url.strip() != default_url:
                 save_gsheet_url(gsheet_url.strip())
             try:
                 with st.spinner(t("syncing")):
-                    file_bytes, last_updated_str, current_hash = fetch_gsheet_bytes(_gs_id)
+                    file_bytes, last_updated_str, current_hash = fetch_google_file(_gs_id)
+                is_csv = not file_bytes.startswith(b"PK")   # file Drive có thể là .csv
                 st.session_state["last_gsheet_hash"] = current_hash
-                active_fetch, active_arg = fetch_gsheet_bytes, _gs_id
+                active_fetch, active_arg = fetch_google_file, _gs_id
                 st.sidebar.caption(t("connected", t=last_updated_str))
-            except PermissionError:
-                st.sidebar.error(t("err_perm"))
+            except PermissionError as pe:
+                st.sidebar.error(t("err_perm_drive" if "drive" in str(pe) else "err_perm"))
             except urllib.error.HTTPError as he:
                 st.sidebar.error(t("err_http", code=he.code))
             except Exception as ex:
                 st.sidebar.error(t("err_load", ex=mask_key(ex)))
         else:
             st.sidebar.warning(t("warn_link"))
-
-elif data_source == "erp":
-    erp_typed = st.sidebar.text_input(
-        t("erp_link"),
-        value="",
-        type="password",  # che key khi nhập; không điền sẵn để key mặc định không bị gửi xuống trình duyệt
-        placeholder="http://...:9997/report/...?key=...&format=csv",
-        help=t("erp_help"),
-    )
-    erp_raw = erp_typed.strip() or _erp_default
-    if _erp_default and not erp_typed.strip():
-        st.sidebar.caption(t("erp_using_default"))
-    st.sidebar.caption(t("erp_security"))
-
-    if st.sidebar.button(t("btn_refresh"), key="erp_refresh", **STRETCH_BTN):
-        fetch_erp_bytes.clear()
-        st.rerun()
-
-    auto_refresh_sec = st.sidebar.selectbox(
-        t("auto_label"),
-        options=[60, 300, 0],
-        index=0,
-        format_func=lambda v: t(f"auto_{v}"),
-        key="auto_erp",
-    )
-
-    if erp_raw:
-        erp_url, erp_warns = normalize_erp_url(erp_raw)
-        if erp_url is None:
-            st.sidebar.warning(t("erp_bad_link"))
-        else:
-            for wkey, wkw in erp_warns:
-                st.sidebar.caption(t(wkey, **wkw))
-            try:
-                with st.spinner(t("syncing")):
-                    file_bytes, last_updated_str, current_hash = fetch_erp_bytes(erp_url)
-                is_csv = True
-                st.session_state["last_gsheet_hash"] = current_hash
-                active_fetch, active_arg = fetch_erp_bytes, erp_url
-                st.sidebar.caption(t("connected_erp", t=last_updated_str))
-            except urllib.error.HTTPError as he:
-                msg_key = {400: "erp_400", 401: "erp_401", 403: "erp_403", 404: "erp_404"}.get(he.code)
-                st.sidebar.error(t(msg_key) if msg_key else t("erp_http_other", code=he.code))
-            except ValueError as ve:
-                st.sidebar.error(t(str(ve)) if str(ve) in TR else t("err_load", ex=mask_key(ve)))
-            except OSError:  # URLError, timeout, không nối được mạng nội bộ
-                st.sidebar.error(t("erp_err_conn"))
-            except Exception as ex:
-                st.sidebar.error(t("err_load", ex=mask_key(ex)))
 
 else:
     uploaded_file = st.sidebar.file_uploader(t("upload_label"), type=["xlsx", "csv"])
@@ -1438,23 +1588,26 @@ else:
         is_csv = uploaded_file.name.lower().endswith(".csv")
         last_updated_str = datetime.now().strftime("%H:%M:%S %d/%m/%Y")
 
-# Tự động kiểm tra ngầm sự thay đổi của nguồn gốc (Google Sheets / ERP) và cập nhật khi có thay đổi
-if active_fetch is not None and auto_refresh_sec > 0 and hasattr(st, "fragment"):
-    @st.fragment(run_every=auto_refresh_sec)
-    def _watch_source_changes():
+def start_watch(fetch_fn, arg, hash_key, every):
+    """Tự kiểm tra ngầm nguồn dữ liệu (Google Sheets / ERP); có thay đổi thì tải lại báo cáo."""
+    if fetch_fn is None or not every or not hasattr(st, "fragment"):
+        return
+
+    @st.fragment(run_every=every)
+    def _watch():
         try:
-            active_fetch.clear()
-            _, _, new_hash = active_fetch(active_arg)
-            if (
-                "last_gsheet_hash" in st.session_state
-                and new_hash != st.session_state["last_gsheet_hash"]
-            ):
-                st.session_state["last_gsheet_hash"] = new_hash
+            fetch_fn.clear()
+            _, _, new_hash = fetch_fn(arg)
+            if hash_key in st.session_state and new_hash != st.session_state[hash_key]:
+                st.session_state[hash_key] = new_hash
                 st.rerun()
         except Exception:
             pass
 
-    _watch_source_changes()
+    _watch()
+
+
+start_watch(active_fetch, active_arg, "last_gsheet_hash", auto_refresh_sec)
 
 if file_bytes is not None:
     if is_csv:
@@ -1468,7 +1621,9 @@ if file_bytes is not None:
         selected_sheet = st.sidebar.selectbox(t("sheet_label"), sheet_names)
 
     try:
-        df_info, df_daily, has_special_col, months = load_and_clean_data(file_bytes, selected_sheet, is_csv)
+        df_info, has_special_col, months = load_and_clean_data(
+            file_bytes, selected_sheet, is_csv, date.today().isoformat()
+        )
     except Exception as ex:
         st.error(t("err_format", ex=mask_key(ex)))
         st.stop()
@@ -1476,11 +1631,134 @@ if file_bytes is not None:
         st.warning(t("err_empty"))
         st.stop()
 
-    # --- SIDEBAR: CHỌN THÁNG & NGÀY BÁO CÁO ---
-    st.sidebar.header(t("period_header"))
     # Danh sách tháng lấy từ file gốc (tự thêm khi chèn cột tháng mới)
     MONTH_ORDER = [m["code"] for m in months]
     MONTH_META = {m["code"]: (m["year"], m["month"]) for m in months}
+
+    # --- SIDEBAR: SỐ XUẤT HÀNG LẤY TỰ ĐỘNG TỪ ERP (ItemCode · DateInvoice · PcsQty) ---
+    st.sidebar.header(t("ship_header"))
+    ship_src = st.sidebar.radio(
+        "ship_src",
+        options=["drive", "erp", "csv"],
+        format_func=lambda k: t(f"ship_src_{k}"),
+        label_visibility="collapsed",
+        key="ship_src",
+    )
+    inv_bytes, inv_updated = None, ""
+    if ship_src == "drive":
+        _inv_saved = load_saved_link(INVOICE_CONFIG_FILE)
+        inv_link = st.sidebar.text_input(
+            t("ship_drive_link"), value=_inv_saved,
+            placeholder="https://drive.google.com/file/d/.../view", help=t("ship_drive_help"),
+        )
+        if st.sidebar.button(t("btn_refresh"), key="inv_refresh", **STRETCH_BTN):
+            fetch_google_file.clear()
+            st.rerun()
+        ship_refresh_sec = st.sidebar.selectbox(
+            t("auto_label"), options=[60, 300, 0], index=0,
+            format_func=lambda v: t(f"auto_{v}"), key="auto_inv_drive",
+        )
+        if inv_link.strip():
+            _inv_ref = parse_google_link(inv_link, "drive")
+            if _inv_ref is None:
+                st.sidebar.warning(t("ship_drive_bad_link"))
+            else:
+                if inv_link.strip() != _inv_saved:
+                    save_link_to(INVOICE_CONFIG_FILE, inv_link)
+                _inv_arg = f"{_inv_ref[0]}:{_inv_ref[1]}"
+                try:
+                    with st.spinner(t("syncing_erp")):
+                        inv_bytes, inv_updated, _inv_hash = fetch_google_file(_inv_arg)
+                    st.session_state["last_ship_hash"] = _inv_hash
+                    st.sidebar.caption(t("ship_connected_drive", t=inv_updated))
+                    start_watch(fetch_google_file, _inv_arg, "last_ship_hash", ship_refresh_sec)
+                except PermissionError as pe:
+                    st.sidebar.error(t("err_perm_drive" if "drive" in str(pe) else "err_perm"))
+                except urllib.error.HTTPError as he:
+                    st.sidebar.error(t("err_http", code=he.code))
+                except Exception as ex:
+                    st.sidebar.error(t("err_load", ex=mask_key(ex)))
+    elif ship_src == "erp":
+        erp_typed = st.sidebar.text_input(
+            t("erp_link"),
+            value="",
+            type="password",  # che key khi nhập; không điền sẵn để key mặc định không bị gửi xuống trình duyệt
+            placeholder="http://...:9997/report/commercial-invoice-by-order?key=...",
+            help=t("erp_help"),
+        )
+        erp_raw = erp_typed.strip() or _erp_default
+        if _erp_default and not erp_typed.strip():
+            st.sidebar.caption(t("erp_using_default"))
+        st.sidebar.caption(t("erp_security"))
+        ship_auto_range = st.sidebar.checkbox(t("ship_auto_range"), value=True, key="ship_auto_range")
+        if st.sidebar.button(t("btn_refresh"), key="erp_refresh", **STRETCH_BTN):
+            fetch_erp_bytes.clear()
+            st.rerun()
+        ship_refresh_sec = st.sidebar.selectbox(
+            t("auto_label"), options=[60, 300, 0], index=0,
+            format_func=lambda v: t(f"auto_{v}"), key="auto_erp",
+        )
+        if erp_raw:
+            erp_url, erp_warns = normalize_erp_url(erp_raw)
+            if erp_url is None:
+                st.sidebar.warning(t("erp_bad_link"))
+            else:
+                for wkey, wkw in erp_warns:
+                    st.sidebar.caption(t(wkey, **wkw))
+                if ship_auto_range:
+                    _r_from = date(months[0]["year"], months[0]["month"], 1)
+                    _r_to = date(
+                        months[-1]["year"], months[-1]["month"],
+                        calendar.monthrange(months[-1]["year"], months[-1]["month"])[1],
+                    )
+                    erp_url = set_erp_date_range(erp_url, _r_from, _r_to)
+                    st.sidebar.caption(t("ship_range_note", a=_r_from.strftime("%d/%m/%Y"), b=_r_to.strftime("%d/%m/%Y")))
+                try:
+                    with st.spinner(t("syncing_erp")):
+                        inv_bytes, inv_updated, _inv_hash = fetch_erp_bytes(erp_url)
+                    st.session_state["last_ship_hash"] = _inv_hash
+                    st.sidebar.caption(t("connected_erp", t=inv_updated))
+                    start_watch(fetch_erp_bytes, erp_url, "last_ship_hash", ship_refresh_sec)
+                except urllib.error.HTTPError as he:
+                    msg_key = {400: "erp_400", 401: "erp_401", 403: "erp_403", 404: "erp_404"}.get(he.code)
+                    st.sidebar.error(t(msg_key) if msg_key else t("erp_http_other", code=he.code))
+                except ValueError as ve:
+                    st.sidebar.error(t(str(ve)) if str(ve) in TR else t("err_load", ex=mask_key(ve)))
+                except OSError:  # URLError, timeout, không nối được mạng nội bộ
+                    st.sidebar.error(t("erp_err_conn"))
+                except Exception as ex:
+                    st.sidebar.error(t("err_load", ex=mask_key(ex)))
+    else:
+        inv_file = st.sidebar.file_uploader(t("ship_upload"), type=["csv", "xlsx"], key="ship_upload")
+        if inv_file is not None:
+            inv_bytes = inv_file.getvalue()
+            inv_updated = datetime.now().strftime("%H:%M:%S %d/%m/%Y")
+
+    df_daily = pd.DataFrame(index=df_info.index)   # cột = ngày xuất (yyyy-mm-dd), dòng = từng mã hàng
+    if inv_bytes is not None:
+        try:
+            inv_grouped, inv_stats = parse_invoice_bytes(inv_bytes)
+        except InvoiceFormatError as ie:
+            st.sidebar.error(t("ship_missing", cols=", ".join(ie.missing)))
+        except Exception as ex:
+            st.sidebar.error(t("err_format", ex=mask_key(ex)))
+        else:
+            df_daily, ship_stats = build_daily_from_invoices(inv_grouped, df_info)
+            if inv_stats["d_min"] is not None:
+                st.sidebar.caption(t(
+                    "ship_loaded", rows=f"{inv_stats['rows']:,}",
+                    a=inv_stats["d_min"].strftime("%d/%m/%Y"), b=inv_stats["d_max"].strftime("%d/%m/%Y"),
+                    n=ship_stats["matched_items"], q=f"{ship_stats['matched_pcs']:,.0f}",
+                ))
+            if ship_stats["unmatched_items"]:
+                st.sidebar.caption(t("ship_unmatched", n=ship_stats["unmatched_items"], q=f"{ship_stats['unmatched_pcs']:,.0f}"))
+            if inv_stats["bad_rows"]:
+                st.sidebar.caption(t("ship_bad_rows", n=inv_stats["bad_rows"]))
+    else:
+        st.sidebar.info(t("ship_none"))
+
+    # --- SIDEBAR: CHỌN THÁNG & NGÀY BÁO CÁO ---
+    st.sidebar.header(t("period_header"))
     month_cfg = {f"{m['code']} ({m['month']:02d}/{m['year']})": m for m in months}
     month_labels = list(month_cfg.keys())
     today_dt = date.today()
@@ -1525,7 +1803,7 @@ if file_bytes is not None:
         ]
     else:
         start_d, end_d = None, None
-        selected_date_cols = None  # dùng tổng xuất của tháng
+        selected_date_cols = []  # chưa có hóa đơn trong tháng -> thực xuất = 0
         st.sidebar.info(t("no_daily", m=m_code))
 
     # Tính dữ liệu cho tháng đang chọn
@@ -1616,6 +1894,7 @@ if file_bytes is not None:
         f'<div class="dashboard-subtitle">{t("header_sub")}</div></div>'
         f'<div class="period-badge">{t("period_badge", m=selected_month_label, p=period_text)}</div>'
         + (f'<div class="updated-note">{t("data_updated", t=last_updated_str)}</div>' if last_updated_str else "")
+        + (f'<div class="updated-note">{t("ship_updated", t=inv_updated)}</div>' if inv_updated else "")
         + "</div>",
         unsafe_allow_html=True,
     )
