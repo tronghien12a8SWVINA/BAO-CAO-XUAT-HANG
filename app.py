@@ -928,6 +928,48 @@ def save_link_to(path: str, url: str):
         pass
 
 
+def canonical_link(ref: str) -> str:
+    """'sheet:<id>' / 'drive:<id>' -> link đầy đủ để hiện trong ô nhập."""
+    kind, _, fid = ref.partition(":")
+    if not fid:
+        return ""
+    if kind == "sheet":
+        return f"https://docs.google.com/spreadsheets/d/{fid}/edit"
+    return f"https://drive.google.com/file/d/{fid}/view"
+
+
+def initial_link(qp_key: str, secret_key: str, path: str) -> str:
+    """Link mặc định khi mở app, theo thứ tự ưu tiên bền vững nhất trước:
+    1) Secrets của app (Settings > Secrets)  2) tham số trên địa chỉ trang (?inv=...)  3) file lưu tạm trên máy chủ.
+    File trên máy chủ Streamlit Cloud bị xóa mỗi khi app khởi động lại nên chỉ là phương án cuối."""
+    try:
+        v = str(st.secrets.get(secret_key, "")).strip()
+        if v:
+            return v
+    except Exception:
+        pass
+    try:
+        v = st.query_params.get(qp_key, "")
+        if isinstance(v, list):
+            v = v[0] if v else ""
+        link = canonical_link(v)
+        if link:
+            return link
+    except Exception:
+        pass
+    return load_saved_link(path)
+
+
+def remember_link(qp_key: str, path: str, ref: str):
+    """Ghi nhớ link vừa nhập: vào file trên máy chủ và vào địa chỉ trang (lưu trang này vào dấu trang để mở lại có sẵn link)."""
+    save_link_to(path, canonical_link(ref))
+    try:
+        if st.query_params.get(qp_key, "") != ref:
+            st.query_params[qp_key] = ref
+    except Exception:
+        pass
+
+
 def parse_google_link(url: str, bare_kind: str = "sheet"):
     """Nhận dạng link Google: ("sheet", id) cho Google Sheets, ("drive", id) cho file lưu trên Drive.
     Dán trực tiếp ID thì coi là loại bare_kind. Không nhận ra -> None."""
@@ -1429,7 +1471,7 @@ data_source = st.sidebar.radio(
 )
 default_url, gsheet_url, uploaded_file = "", "", None
 if data_source == "gs":
-    default_url = load_saved_link(GSHEET_CONFIG_FILE)
+    default_url = initial_link("gs", "GSHEET_LINK", GSHEET_CONFIG_FILE)
     gsheet_url = st.sidebar.text_input(
         t("gs_link"), value=default_url,
         placeholder="https://docs.google.com/spreadsheets/d/...", help=t("gs_help"),
@@ -1439,7 +1481,7 @@ else:
 box_main = st.sidebar.container()      # trạng thái kết nối + chọn sheet
 
 st.sidebar.header(t("ship_header"))
-_inv_saved = load_saved_link(INVOICE_CONFIG_FILE)
+_inv_saved = initial_link("inv", "INVOICE_LINK", INVOICE_CONFIG_FILE)
 inv_link = st.sidebar.text_input(
     t("ship_drive_link"), value=_inv_saved,
     placeholder="https://drive.google.com/file/d/.../view", help=t("ship_drive_help"),
@@ -1455,16 +1497,14 @@ if gsheet_url.strip():
     _r = parse_google_link(gsheet_url, "sheet")
     if _r:
         main_ref = f"{_r[0]}:{_r[1]}"
-        if gsheet_url.strip() != default_url:
-            save_link_to(GSHEET_CONFIG_FILE, gsheet_url)
+        remember_link("gs", GSHEET_CONFIG_FILE, main_ref)
     else:
         box_main.warning(t("warn_link"))
 if inv_link.strip():
     _r = parse_google_link(inv_link, "drive")
     if _r:
         inv_ref = f"{_r[0]}:{_r[1]}"
-        if inv_link.strip() != _inv_saved:
-            save_link_to(INVOICE_CONFIG_FILE, inv_link)
+        remember_link("inv", INVOICE_CONFIG_FILE, inv_ref)
     else:
         box_inv.warning(t("ship_drive_bad_link"))
 
