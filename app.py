@@ -14,7 +14,23 @@ import urllib.error
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
+
+# Máy chủ (Streamlit Cloud) chạy giờ UTC -> luôn dùng giờ Việt Nam cho mọi mốc thời gian / "hôm nay".
+try:
+    from zoneinfo import ZoneInfo
+    LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+except Exception:                                   # thiếu tzdata -> UTC+7 cố định (VN không có giờ mùa hè)
+    LOCAL_TZ = timezone(timedelta(hours=7))
+
+
+def now_local() -> datetime:
+    return datetime.now(LOCAL_TZ)
+
+
+def today_local() -> date:
+    return now_local().date()
+
 from openpyxl.styles import PatternFill, Font, Alignment
 
 st.set_page_config(
@@ -1363,7 +1379,7 @@ def count_remaining_working_days(year: int, month: int, ref_date: date = None) -
     Nếu ngày hiện tại đã qua tháng báo cáo thì trả về 0.
     """
     if ref_date is None:
-        ref_date = date.today()
+        ref_date = today_local()
     last_day = date(year, month, calendar.monthrange(year, month)[1])
 
     if ref_date > last_day:
@@ -1506,7 +1522,7 @@ def get_google_files(refs):
     def job(r):
         try:
             b = _download_google(r)
-            return r, (b, datetime.now().strftime("%H:%M:%S %d/%m/%Y"), hashlib.md5(b).hexdigest())
+            return r, (b, now_local().strftime("%H:%M:%S %d/%m/%Y"), hashlib.md5(b).hexdigest())
         except Exception as ex:
             return r, ex
 
@@ -1760,7 +1776,7 @@ def load_and_clean_data(file_bytes: bytes, sheet_name: str, is_csv: bool = False
 
     # Năm của từng tháng suy ra từ ngày hôm nay (số xuất hàng nay lấy từ ERP, không đọc cột xuất nhập tay)
     if blocks is not None:
-        ref = pd.Timestamp(ref_day) if ref_day else pd.Timestamp(date.today())
+        ref = pd.Timestamp(ref_day) if ref_day else pd.Timestamp(today_local())
         years = assign_years([m["month"] for m in month_defs], ref)
         used = set()
         for m, y in zip(month_defs, years):
@@ -2007,7 +2023,7 @@ if main_ref:
 elif uploaded_file is not None:
     file_bytes = uploaded_file.getvalue()
     is_csv = uploaded_file.name.lower().endswith(".csv")
-    last_updated_str = datetime.now().strftime("%H:%M:%S %d/%m/%Y")
+    last_updated_str = now_local().strftime("%H:%M:%S %d/%m/%Y")
     main_md5 = hashlib.md5(file_bytes).hexdigest()
 
 inv_bytes, inv_updated, inv_md5 = None, "", ""
@@ -2031,7 +2047,7 @@ if file_bytes is not None:
 
     try:
         df_info, has_special_col, months = load_and_clean_data(
-            file_bytes, selected_sheet, is_csv, date.today().isoformat()
+            file_bytes, selected_sheet, is_csv, today_local().isoformat()
         )
     except Exception as ex:
         st.error(t("err_format", ex=mask_key(ex)))
@@ -2044,7 +2060,7 @@ if file_bytes is not None:
     MONTH_ORDER = [m["code"] for m in months]
     MONTH_META = {m["code"]: (m["year"], m["month"]) for m in months}
     # Khoá bộ nhớ đệm: đổi file gốc / file hóa đơn / sheet / ngày hôm nay thì tính lại
-    data_key = f"{main_md5}|{selected_sheet}|{inv_md5}|{date.today().isoformat()}"
+    data_key = f"{main_md5}|{selected_sheet}|{inv_md5}|{today_local().isoformat()}"
 
     # --- SỐ XUẤT HÀNG: ItemCode · DateInvoice · PcsQty từ file hóa đơn ERP ---
     df_daily = pd.DataFrame(index=df_info.index)   # cột = ngày xuất (yyyy-mm-dd), dòng = từng mã hàng
@@ -2074,7 +2090,7 @@ if file_bytes is not None:
     st.sidebar.header(t("period_header"))
     month_cfg = {f"{m['code']} ({m['month']:02d}/{m['year']})": m for m in months}
     month_labels = list(month_cfg.keys())
-    today_dt = date.today()
+    today_dt = today_local()
     default_month_idx = 0
     for idx_m, lbl_m in enumerate(month_labels):
         cfg_m = month_cfg[lbl_m]
@@ -2450,7 +2466,7 @@ if file_bytes is not None:
                 st.markdown(f"#### {t('special_title')}")
 
                 rem_work_days = count_remaining_working_days(m_year, m_num)
-                today_str = date.today().strftime("%d/%m/%Y")
+                today_str = today_local().strftime("%d/%m/%Y")
                 if rem_work_days > 0:
                     st.markdown(
                         f'<div class="info-chip">{t("days_left", d=today_str, m=m_code, n=rem_work_days)}</div>',
