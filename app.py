@@ -182,7 +182,6 @@ TR = {
     "det_dl": _t("Tải Excel chi tiết", "Download detail Excel", "상세 Excel 다운로드"),
     "det_c_date": _t("Ngày xuất", "Ship date", "출하일"),
     "det_c_inv": _t("Invoice", "Invoice", "인보이스"),
-    "det_c_buyer": _t("Khách hàng", "Customer", "고객"),
     "det_c_code": _t("Mã ERP", "ERP code", "ERP 코드"),
     "det_c_item": _t("Tên hàng", "Item name", "품명"),
     "det_c_inner": _t("Inner", "Inner", "이너"),
@@ -946,7 +945,6 @@ def invoice_detail_cached(inv_md5, _file_bytes):
     det = pd.DataFrame({
         "day": day.dt.normalize(),
         "invoice": inv_name,
-        "buyer": _text_col(raw, names, "buyername"),
         "code": code,
         "item": _text_col(raw, names, "itemname"),
         "inner": _num_col(raw, names, "innerqty"),
@@ -981,14 +979,14 @@ def report_code_labels_cached(data_key, _df_info):
 def build_detail_xlsx(det_df, inv_df):
     """File Excel chi tiết xuất hàng đã lọc (dựng khi bấm tải)."""
     buffer = io.BytesIO()
-    cols = ["day", "invoice", "buyer", "erp", "item", "inner", "pcs", "carton", "net"]
-    labels = ["det_c_date", "det_c_inv", "det_c_buyer", "det_c_code", "det_c_item",
+    cols = ["day", "invoice", "erp", "item", "inner", "pcs", "carton", "net"]
+    labels = ["det_c_date", "det_c_inv", "det_c_code", "det_c_item",
               "det_c_inner", "det_c_pcs", "det_c_carton", "det_c_net"]
     ex = det_df[cols].copy()
     ex["day"] = ex["day"].dt.strftime("%d/%m/%Y")
     ex.columns = [t(k) for k in labels]
-    inv_cols = ["day", "invoice", "buyer", "lines", "items", "inner", "pcs", "carton", "net"]
-    inv_labels = ["det_c_date", "det_c_inv", "det_c_buyer", "det_c_lines", "det_c_items",
+    inv_cols = ["day", "invoice", "lines", "items", "inner", "pcs", "carton", "net"]
+    inv_labels = ["det_c_date", "det_c_inv", "det_c_lines", "det_c_items",
                   "det_c_inner", "det_c_pcs", "det_c_carton", "det_c_net"]
     ex2 = inv_df[inv_cols].copy()
     ex2["day"] = ex2["day"].dt.strftime("%d/%m/%Y")
@@ -1240,12 +1238,10 @@ def render_detail_tab(inv_bytes, inv_md5, data_key, df_info, default_from, defau
     # ---------------- Bảng ----------------
     inv_sum = (
         df.groupby(["day", "invoice"], as_index=False)
-        .agg(buyer=("buyer", lambda x: ", ".join(sorted({v for v in x if v}))[:60]),
-             lines=("code", "size"), items=("item", "nunique"),
+        .agg(lines=("code", "size"), items=("item", "nunique"),
              inner=("inner", "sum"), pcs=("pcs", "sum"), carton=("carton", "sum"), net=("net", "sum"))
         .sort_values(["day", "invoice"], ascending=[False, True], kind="stable")
     )
-    has_buyer = bool(df["buyer"].astype(bool).any())
     with table_area:
         with st.container(border=True):
             th, tb = st.columns([3, 1.2], gap="small")
@@ -1260,25 +1256,23 @@ def render_detail_tab(inv_bytes, inv_md5, data_key, df_info, default_from, defau
             fmt = {"net": "{:,.1f}"}
             if view == "inv":
                 tbl = inv_sum.copy()
-                tot = {"day": TOTAL_MARK, "invoice": "", "buyer": "", "lines": tbl["lines"].sum(), "items": n_item,
+                tot = {"day": TOTAL_MARK, "invoice": "", "lines": tbl["lines"].sum(), "items": n_item,
                        "inner": tbl["inner"].sum(), "pcs": tbl["pcs"].sum(), "carton": tbl["carton"].sum(),
                        "net": tbl["net"].sum()}
                 shown = tbl.head(CAP).copy()
                 shown["day"] = shown["day"].dt.strftime("%d/%m/%Y")
                 shown = pd.concat([shown, pd.DataFrame([tot])], ignore_index=True)
-                headers = {"day": t("det_c_date"), "invoice": t("det_c_inv"), "buyer": t("det_c_buyer"),
+                headers = {"day": t("det_c_date"), "invoice": t("det_c_inv"),
                            "lines": t("det_c_lines"), "items": t("det_c_items"), "inner": t("det_c_inner"),
                            "pcs": t("det_c_pcs"), "carton": t("det_c_carton"), "net": t("det_c_net")}
                 total_rows = len(tbl)
-                if not has_buyer:
-                    shown = shown.drop(columns=["buyer"])
                 st.markdown(
                     html_table(shown, headers=headers, fmt=fmt, max_height=560,
                                is_total=lambda r: r.get("day") == TOTAL_MARK),
                     unsafe_allow_html=True,
                 )
             else:
-                tbl = df[["day", "invoice", "buyer", "erp", "item", "inner", "pcs", "carton", "net"]].copy()
+                tbl = df[["day", "invoice", "erp", "item", "inner", "pcs", "carton", "net"]].copy()
                 total_rows = len(tbl)
                 shown = tbl.head(CAP).copy()
                 gid, shades, prev, k = [], [], None, 0
@@ -1289,17 +1283,14 @@ def render_detail_tab(inv_bytes, inv_md5, data_key, df_info, default_from, defau
                     gid.append(k)
                     shades.append("#EFF6FF" if k % 2 else "#FFFFFF")
                 shown["day"] = shown["day"].dt.strftime("%d/%m/%Y")
-                tot = {"day": TOTAL_MARK, "invoice": "", "buyer": "", "erp": "", "item": "",
+                tot = {"day": TOTAL_MARK, "invoice": "", "erp": "", "item": "",
                        "inner": tbl["inner"].sum(), "pcs": tbl["pcs"].sum(), "carton": tbl["carton"].sum(),
                        "net": tbl["net"].sum()}
                 shown = pd.concat([shown, pd.DataFrame([tot])], ignore_index=True)
-                headers = {"day": t("det_c_date"), "invoice": t("det_c_inv"), "buyer": t("det_c_buyer"),
+                headers = {"day": t("det_c_date"), "invoice": t("det_c_inv"),
                            "erp": t("det_c_code"), "item": t("det_c_item"), "inner": t("det_c_inner"),
                            "pcs": t("det_c_pcs"), "carton": t("det_c_carton"), "net": t("det_c_net")}
-                merge_cols = ["day", "invoice", "buyer"]
-                if not has_buyer:
-                    shown = shown.drop(columns=["buyer"])
-                    merge_cols = ["day", "invoice"]
+                merge_cols = ["day", "invoice"]
                 st.markdown(
                     html_table_merged(shown, headers, set(merge_cols), gid, shades, fmt),
                     unsafe_allow_html=True,
