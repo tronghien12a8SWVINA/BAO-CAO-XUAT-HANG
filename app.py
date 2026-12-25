@@ -149,9 +149,6 @@ TR = {
     "det_f_inv_ph": _t("Tất cả invoice", "All invoices", "전체 인보이스"),
     "det_f_item": _t("Tên hàng", "Item name", "품명"),
     "det_f_item_ph": _t("Tất cả tên hàng", "All item names", "전체 품명"),
-    "det_only_report": _t(
-        "Chỉ hiện mã có trong báo cáo", "Only items listed in the report", "보고서에 있는 품목만 표시"
-    ),
     "det_view": _t("Cách xem", "View", "보기"),
     "det_v_inv": _t("Theo invoice", "By invoice", "인보이스별"),
     "det_v_line": _t("Từng dòng hàng", "Line items", "품목별 상세"),
@@ -177,11 +174,6 @@ TR = {
     "det_others": _t("Khác", "Others", "기타"),
     "det_tbl_title": _t("Danh sách xuất hàng", "Shipment list", "출하 목록"),
     "det_empty": _t("Không có dòng nào khớp bộ lọc.", "No rows match the filters.", "필터에 맞는 행이 없습니다."),
-    "det_hidden": _t(
-        "Đã ẩn {n} dòng ({q} pcs) có mã không nằm trong báo cáo.",
-        "{n} rows ({q} pcs) hidden: item codes not in the report.",
-        "보고서에 없는 코드 {n}행({q} pcs)을 숨겼습니다.",
-    ),
     "det_capped": _t(
         "Đang hiển thị {a}/{b} dòng đầu tiên. Tải Excel để xem đầy đủ.",
         "Showing the first {a} of {b} rows. Download Excel for the full list.",
@@ -995,8 +987,60 @@ def build_detail_xlsx(det_df, inv_df):
     return buffer.getvalue()
 
 
+def html_table_merged(df, headers, merge_cols, group_ids, shades, fmt=None):
+    """Bảng HTML có GỘP Ô (rowspan) cho các cột merge_cols theo từng nhóm liên tiếp (group_ids).
+    Dòng cuối của df là dòng TỔNG CỘNG (cột đầu = TOTAL_MARK)."""
+    fmt = fmt or {}
+    cols = list(df.columns)
+    head = "".join(f"<th>{html.escape(str(headers.get(c, c)))}</th>" for c in cols)
+    n = len(df) - 1                                   # số dòng dữ liệu (không tính dòng tổng)
+    spans = {}
+    k = 0
+    while k < n:
+        j = k
+        while j + 1 < n and group_ids[j + 1] == group_ids[k]:
+            j += 1
+        spans[k] = j - k + 1
+        k = j + 1
+    body = []
+    for r in range(len(df)):
+        row = df.iloc[r]
+        is_tot = r == n
+        cells = []
+        for c in cols:
+            v = row[c]
+            if is_tot:
+                txt = html.escape(t("total_label")) if v == TOTAL_MARK else (
+                    "" if isinstance(v, str) else (fmt.get(c, "{:,.0f}").format(v))
+                )
+                cells.append(f"<td>{txt}</td>")
+                continue
+            if c in merge_cols:
+                if r in spans:
+                    sp = spans[r]
+                    bg = shades[r]
+                    cells.append(
+                        f'<td rowspan="{sp}" style="background:{bg};vertical-align:middle;font-weight:700;">'
+                        f"{html.escape(str(v))}</td>"
+                    )
+                continue
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                txt = fmt.get(c, "{:,.0f}").format(v)
+            else:
+                txt = html.escape(str(v))
+            cells.append(f"<td>{txt}</td>")
+        if is_tot:
+            body.append(f'<tr class="total">{"".join(cells)}</tr>')
+        else:
+            body.append(f'<tr style="background:{shades[r]};">{"".join(cells)}</tr>')
+    return (
+        f'<div class="tbl-wrap" style="max-height:560px;"><table class="tbl"><thead><tr>{head}</tr></thead>'
+        f'<tbody>{"".join(body)}</tbody></table></div>'
+    )
+
+
 def render_detail_tab(inv_bytes, inv_md5, data_key, df_info, default_from, default_to, m_code):
-    """Tab BÁO CÁO CHI TIẾT XUẤT HÀNG: lọc theo ngày / số invoice / tên hàng."""
+    """Tab BÁO CÁO CHI TIẾT XUẤT HÀNG: lọc theo ngày / số invoice / tên hàng (chỉ các mã có trong báo cáo)."""
     if inv_bytes is None:
         st.info(t("det_none"))
         return
@@ -1009,158 +1053,159 @@ def render_detail_tab(inv_bytes, inv_md5, data_key, df_info, default_from, defau
         st.warning(t("det_empty"))
         return
     codes = report_codes_cached(data_key, df_info)
+    det_all = det_all[det_all["code"].isin(codes)]          # chỉ các mã có trong báo cáo
+    if det_all.empty:
+        st.warning(t("det_empty"))
+        return
 
     d_lo, d_hi = det_all["day"].min().date(), det_all["day"].max().date()
     d_from = default_from or d_lo
     d_to = default_to or d_hi
 
+    # Bố cục theo thứ tự hiển thị: chỉ số + biểu đồ ở trên, BỘ LỌC ngay phía trên bảng.
+    # (Các vùng được tạo trước rồi điền sau, vì biểu đồ phụ thuộc bộ lọc.)
+    top_area = st.container()
+    filter_area = st.container()
+    table_area = st.container()
+
     # ---------------- Bộ lọc ----------------
-    with st.container(border=True):
-        f1, f2, f3 = st.columns([1.15, 1.35, 1.5], gap="medium")
-        g1, g2, _g3 = st.columns([1.15, 1.35, 1.5], gap="medium")
-        with f1:
-            try:
-                rng = st.date_input(
-                    t("det_f_date"), value=(d_from, d_to), key=f"det_rng_{m_code}", format="DD/MM/YYYY",
-                )
-            except TypeError:
-                rng = st.date_input(t("det_f_date"), value=(d_from, d_to), key=f"det_rng_{m_code}")
-            if isinstance(rng, (list, tuple)):
-                if len(rng) == 2:
-                    a, b = rng
-                elif len(rng) == 1:
-                    a = b = rng[0]
+    with filter_area:
+        with st.container(border=True):
+            f1, f2, f3 = st.columns([1.15, 1.35, 1.5], gap="medium")
+            with f1:
+                try:
+                    rng = st.date_input(
+                        t("det_f_date"), value=(d_from, d_to), key=f"det_rng_{m_code}", format="DD/MM/YYYY",
+                    )
+                except TypeError:
+                    rng = st.date_input(t("det_f_date"), value=(d_from, d_to), key=f"det_rng_{m_code}")
+                if isinstance(rng, (list, tuple)):
+                    if len(rng) == 2:
+                        a, b = rng
+                    elif len(rng) == 1:
+                        a = b = rng[0]
+                    else:
+                        a, b = d_from, d_to
                 else:
-                    a, b = d_from, d_to
-            else:
-                a = b = rng
-            if a > b:
-                a, b = b, a
-        with g1:
-            only_report = st.checkbox(t("det_only_report"), value=True, key="det_only_report")
-        with g2:
+                    a = b = rng
+                if a > b:
+                    a, b = b, a
+            base = det_all[(det_all["day"] >= pd.Timestamp(a)) & (det_all["day"] <= pd.Timestamp(b))]
+            with f2:
+                inv_opts = sorted(base["invoice"].unique(), reverse=True)
+                sel_inv = st.multiselect(
+                    t("det_f_inv"), inv_opts, placeholder=t("det_f_inv_ph"), key="det_inv",
+                )
+            pool = base[base["invoice"].isin(sel_inv)] if sel_inv else base
+            with f3:
+                item_opts = sorted(pool["item"].unique())
+                sel_item = st.multiselect(
+                    t("det_f_item"), item_opts, placeholder=t("det_f_item_ph"), key="det_item",
+                )
             view = st.radio(
                 t("det_view"), ["inv", "line"], horizontal=True, key="det_view",
                 format_func=lambda k: t("det_v_inv") if k == "inv" else t("det_v_line"),
             )
 
-        base = det_all[(det_all["day"] >= pd.Timestamp(a)) & (det_all["day"] <= pd.Timestamp(b))]
-        hidden = base[~base["code"].isin(codes)] if only_report else base.iloc[0:0]
-        if only_report:
-            base = base[base["code"].isin(codes)]
-
-        with f2:
-            inv_opts = sorted(base["invoice"].unique(), reverse=True)
-            sel_inv = st.multiselect(
-                t("det_f_inv"), inv_opts, placeholder=t("det_f_inv_ph"), key="det_inv",
-            )
-        pool = base[base["invoice"].isin(sel_inv)] if sel_inv else base
-        with f3:
-            item_opts = sorted(pool["item"].unique())
-            sel_item = st.multiselect(
-                t("det_f_item"), item_opts, placeholder=t("det_f_item_ph"), key="det_item",
-            )
-
     df = pool[pool["item"].isin(sel_item)] if sel_item else pool
     df = df.sort_values(["day", "invoice", "item"], ascending=[False, True, True], kind="stable")
 
-    if only_report and len(hidden):
-        st.caption(t("det_hidden", n=f"{len(hidden):,}", q=f"{hidden['pcs'].sum():,.0f}"))
     if df.empty:
-        st.info(t("det_empty"))
+        with top_area:
+            st.info(t("det_empty"))
         return
 
-    # ---------------- Chỉ số ----------------
+    # ---------------- Chỉ số + biểu đồ ----------------
     tot_pcs = df["pcs"].sum()
     n_inv = df["invoice"].nunique()
     n_days = df["day"].nunique()
     n_item = df["item"].nunique()
     n_code = df["code"].nunique()
     pa, pb = a.strftime("%d/%m/%Y"), b.strftime("%d/%m/%Y")
-
-    left, right = st.columns([2.35, 1.15], gap="medium")
-    with left:
-        st.markdown(f'<div class="section-kicker">{t("det_kick1", a=pa, b=pb)}</div>', unsafe_allow_html=True)
-        kpi_row_marker()
-        c1, c2, c3, c4 = st.columns(4, gap="small")
-        with c1:
-            render_kpi_card(t("det_k_pcs"), f"{tot_pcs:,.0f}", "pcs", "blue", t("det_k_pcs_sub", n=f"{len(df):,}"))
-        with c2:
-            render_kpi_card(t("det_k_inv"), f"{n_inv:,}", "", "green", t("det_k_inv_sub", n=n_days))
-        with c3:
-            render_kpi_card(t("det_k_items"), f"{n_item:,}", "", "amber", t("det_k_items_sub", n=n_code))
-        with c4:
-            render_kpi_card(t("det_k_avg"), f"{tot_pcs / max(n_days, 1):,.0f}", "pcs", "violet", t("det_k_avg_sub"))
-        st.markdown("<div style='height:16px;'></div>", unsafe_allow_html=True)
-        st.markdown(f'<div class="section-kicker">{t("det_kick2")}</div>', unsafe_allow_html=True)
-        kpi_row_marker()
-        r1, r2, r3 = st.columns(3, gap="small")
-        with r1:
-            render_kpi_card(t("det_k_inner"), f"{df['inner'].sum():,.0f}", "", "red", t("det_k_inner_sub"))
-        with r2:
-            render_kpi_card(t("det_k_carton"), f"{df['carton'].sum():,.0f}", "", "cyan", t("det_k_carton_sub"))
-        with r3:
-            render_kpi_card(t("det_k_net"), f"{df['net'].sum():,.1f}", "kg", "teal", t("det_k_net_sub"))
-
     by_item = df.groupby("item", as_index=False)["pcs"].sum().sort_values("pcs", ascending=False)
-    with right:
-        with st.container(border=True):
-            st.markdown(f"#### {t('det_chart_share')}")
-            top = by_item.head(6)
-            labels = [x if len(x) <= 26 else x[:25] + "…" for x in top["item"]]
-            vals = top["pcs"].tolist()
-            rest = by_item["pcs"].iloc[6:].sum()
-            if rest > 0:
-                labels.append(t("det_others"))
-                vals.append(rest)
-            fig = make_fig(
-                [go.Pie(
-                    labels=labels, values=vals, hole=0.62, sort=False, textinfo="percent",
-                    marker=dict(colors=MONTH_PALETTE[:len(vals)], line=dict(color="#FFFFFF", width=2)),
-                    hovertemplate="%{label}<br>%{value:,.0f} pcs (%{percent})<extra></extra>",
-                )],
-                height=300, legend_bottom=True,
-                legend=dict(orientation="h", y=-0.08, x=0.5, xanchor="center", font=dict(size=12)),
-            )
-            st.plotly_chart(fig, config=PLOT_CONFIG, **STRETCH_PLOT)
 
-    # ---------------- Biểu đồ ----------------
-    ch1, ch2 = st.columns([1.2, 1], gap="medium")
-    with ch1:
-        with st.container(border=True):
-            st.markdown(f"#### {t('det_chart_daily')}")
-            daily = df.groupby("day", as_index=False)["pcs"].sum().sort_values("day")
-            fig = make_fig(
-                [go.Bar(
-                    x=daily["day"].dt.strftime("%d/%m"), y=daily["pcs"],
-                    marker=dict(color="#2563EB", line=dict(width=0)),
-                    text=[f"{v:,.0f}" for v in daily["pcs"]] if len(daily) <= 16 else None,
-                    textposition="outside", cliponaxis=False,
-                    hovertemplate="%{x}<br>%{y:,.0f} pcs<extra></extra>",
-                )],
-                height=330, legend_bottom=False, bargap=0.28,
-                xaxis=dict(type="category", showgrid=False, tickfont=dict(size=12.5)),
-                yaxis=dict(gridcolor="#E2E8F0", tickformat=",", zeroline=False),
-            )
-            st.plotly_chart(fig, config=PLOT_CONFIG, **STRETCH_PLOT)
-    with ch2:
-        with st.container(border=True):
-            st.markdown(f"#### {t('det_chart_top')}")
-            top10 = by_item.head(10).iloc[::-1]
-            names = [x if len(x) <= 30 else x[:29] + "…" for x in top10["item"]]
-            fig = make_fig(
-                [go.Bar(
-                    x=top10["pcs"], y=names, orientation="h",
-                    marker=dict(color="#10B981", line=dict(width=0)),
-                    customdata=top10["item"],
-                    hovertemplate="%{customdata}<br>%{x:,.0f} pcs<extra></extra>",
-                )],
-                height=330, legend_bottom=False, bargap=0.3,
-                xaxis=dict(gridcolor="#E2E8F0", tickformat=",", zeroline=False),
-                yaxis=dict(showgrid=False, tickfont=dict(size=12)),
-                margin=dict(t=16, b=12, l=8, r=16),
-            )
-            st.plotly_chart(fig, config=PLOT_CONFIG, **STRETCH_PLOT)
+    with top_area:
+        left, right = st.columns([2.35, 1.15], gap="medium")
+        with left:
+            st.markdown(f'<div class="section-kicker">{t("det_kick1", a=pa, b=pb)}</div>', unsafe_allow_html=True)
+            kpi_row_marker()
+            c1, c2, c3, c4 = st.columns(4, gap="small")
+            with c1:
+                render_kpi_card(t("det_k_pcs"), f"{tot_pcs:,.0f}", "pcs", "blue", t("det_k_pcs_sub", n=f"{len(df):,}"))
+            with c2:
+                render_kpi_card(t("det_k_inv"), f"{n_inv:,}", "", "green", t("det_k_inv_sub", n=n_days))
+            with c3:
+                render_kpi_card(t("det_k_items"), f"{n_item:,}", "", "amber", t("det_k_items_sub", n=n_code))
+            with c4:
+                render_kpi_card(t("det_k_avg"), f"{tot_pcs / max(n_days, 1):,.0f}", "pcs", "violet", t("det_k_avg_sub"))
+            st.markdown("<div style='height:16px;'></div>", unsafe_allow_html=True)
+            st.markdown(f'<div class="section-kicker">{t("det_kick2")}</div>', unsafe_allow_html=True)
+            kpi_row_marker()
+            r1, r2, r3 = st.columns(3, gap="small")
+            with r1:
+                render_kpi_card(t("det_k_inner"), f"{df['inner'].sum():,.0f}", "", "red", t("det_k_inner_sub"))
+            with r2:
+                render_kpi_card(t("det_k_carton"), f"{df['carton'].sum():,.0f}", "", "cyan", t("det_k_carton_sub"))
+            with r3:
+                render_kpi_card(t("det_k_net"), f"{df['net'].sum():,.1f}", "kg", "teal", t("det_k_net_sub"))
+
+        with right:
+            with st.container(border=True):
+                st.markdown(f"#### {t('det_chart_share')}")
+                top = by_item.head(6)
+                labels = [x if len(x) <= 26 else x[:25] + "…" for x in top["item"]]
+                vals = top["pcs"].tolist()
+                rest = by_item["pcs"].iloc[6:].sum()
+                if rest > 0:
+                    labels.append(t("det_others"))
+                    vals.append(rest)
+                fig = make_fig(
+                    [go.Pie(
+                        labels=labels, values=vals, hole=0.62, sort=False, textinfo="percent",
+                        marker=dict(colors=MONTH_PALETTE[:len(vals)], line=dict(color="#FFFFFF", width=2)),
+                        hovertemplate="%{label}<br>%{value:,.0f} pcs (%{percent})<extra></extra>",
+                    )],
+                    height=300, legend_bottom=True,
+                    legend=dict(orientation="h", y=-0.08, x=0.5, xanchor="center", font=dict(size=12)),
+                )
+                st.plotly_chart(fig, config=PLOT_CONFIG, **STRETCH_PLOT)
+
+        ch1, ch2 = st.columns([1.2, 1], gap="medium")
+        with ch1:
+            with st.container(border=True):
+                st.markdown(f"#### {t('det_chart_daily')}")
+                daily = df.groupby("day", as_index=False)["pcs"].sum().sort_values("day")
+                fig = make_fig(
+                    [go.Bar(
+                        x=daily["day"].dt.strftime("%d/%m"), y=daily["pcs"],
+                        marker=dict(color="#2563EB", line=dict(width=0)),
+                        text=[f"{v:,.0f}" for v in daily["pcs"]] if len(daily) <= 16 else None,
+                        textposition="outside", cliponaxis=False,
+                        hovertemplate="%{x}<br>%{y:,.0f} pcs<extra></extra>",
+                    )],
+                    height=330, legend_bottom=False, bargap=0.28,
+                    xaxis=dict(type="category", showgrid=False, tickfont=dict(size=12.5)),
+                    yaxis=dict(gridcolor="#E2E8F0", tickformat=",", zeroline=False),
+                )
+                st.plotly_chart(fig, config=PLOT_CONFIG, **STRETCH_PLOT)
+        with ch2:
+            with st.container(border=True):
+                st.markdown(f"#### {t('det_chart_top')}")
+                top10 = by_item.head(10).iloc[::-1]
+                names = [x if len(x) <= 30 else x[:29] + "…" for x in top10["item"]]
+                fig = make_fig(
+                    [go.Bar(
+                        x=top10["pcs"], y=names, orientation="h",
+                        marker=dict(color="#10B981", line=dict(width=0)),
+                        customdata=top10["item"],
+                        hovertemplate="%{customdata}<br>%{x:,.0f} pcs<extra></extra>",
+                    )],
+                    height=330, legend_bottom=False, bargap=0.3,
+                    xaxis=dict(gridcolor="#E2E8F0", tickformat=",", zeroline=False),
+                    yaxis=dict(showgrid=False, tickfont=dict(size=12)),
+                    margin=dict(t=16, b=12, l=8, r=16),
+                )
+                st.plotly_chart(fig, config=PLOT_CONFIG, **STRETCH_PLOT)
 
     # ---------------- Bảng ----------------
     inv_sum = (
@@ -1170,63 +1215,67 @@ def render_detail_tab(inv_bytes, inv_md5, data_key, df_info, default_from, defau
              inner=("inner", "sum"), pcs=("pcs", "sum"), carton=("carton", "sum"), net=("net", "sum"))
         .sort_values(["day", "invoice"], ascending=[False, True], kind="stable")
     )
-    with st.container(border=True):
-        th, tb = st.columns([3, 1.2], gap="small")
-        with th:
-            st.markdown(f"#### {t('det_tbl_title')}")
-        with tb:
-            xlsx_button(
-                t("det_dl"), lambda: build_detail_xlsx(df, inv_sum),
-                f"chi_tiet_xuat_hang_{a:%Y%m%d}_{b:%Y%m%d}.xlsx",
-            )
-        CAP = 400
-        if view == "inv":
-            tbl = inv_sum.copy()
-            tot = {"day": TOTAL_MARK, "invoice": "", "buyer": "", "lines": tbl["lines"].sum(), "items": n_item,
-                   "inner": tbl["inner"].sum(), "pcs": tbl["pcs"].sum(), "carton": tbl["carton"].sum(),
-                   "net": tbl["net"].sum()}
-            shown = tbl.head(CAP).copy()
-            shown["day"] = shown["day"].dt.strftime("%d/%m/%Y")
-            shown = pd.concat([shown, pd.DataFrame([tot])], ignore_index=True)
-            headers = {"day": t("det_c_date"), "invoice": t("det_c_inv"), "buyer": t("det_c_buyer"),
-                       "lines": t("det_c_lines"), "items": t("det_c_items"), "inner": t("det_c_inner"),
-                       "pcs": t("det_c_pcs"), "carton": t("det_c_carton"), "net": t("det_c_net")}
+    has_buyer = bool(df["buyer"].astype(bool).any())
+    with table_area:
+        with st.container(border=True):
+            th, tb = st.columns([3, 1.2], gap="small")
+            with th:
+                st.markdown(f"#### {t('det_tbl_title')}")
+            with tb:
+                xlsx_button(
+                    t("det_dl"), lambda: build_detail_xlsx(df, inv_sum),
+                    f"chi_tiet_xuat_hang_{a:%Y%m%d}_{b:%Y%m%d}.xlsx",
+                )
+            CAP = 400
             fmt = {"net": "{:,.1f}"}
-            row_style = None
-            total_rows = len(tbl)
-        else:
-            tbl = df[["day", "invoice", "buyer", "code", "item", "inner", "pcs", "carton", "net"]].copy()
-            total_rows = len(tbl)
-            shown = tbl.head(CAP).copy()
-            shades, prev, k = [], None, 0
-            for dv, iv in zip(shown["day"], shown["invoice"]):
-                if (dv, iv) != prev:
-                    k += 1
-                    prev = (dv, iv)
-                shades.append("#EFF6FF" if k % 2 else "#FFFFFF")
-            same = (shown["day"].eq(shown["day"].shift())) & (shown["invoice"].eq(shown["invoice"].shift()))
-            shown["day"] = shown["day"].dt.strftime("%d/%m/%Y").where(~same, "")
-            shown["invoice"] = shown["invoice"].where(~same, "")
-            shown["buyer"] = shown["buyer"].where(~same, "")
-            tot = {"day": TOTAL_MARK, "invoice": "", "buyer": "", "code": "", "item": "",
-                   "inner": tbl["inner"].sum(), "pcs": tbl["pcs"].sum(), "carton": tbl["carton"].sum(),
-                   "net": tbl["net"].sum()}
-            shown = pd.concat([shown, pd.DataFrame([tot])], ignore_index=True)
-            headers = {"day": t("det_c_date"), "invoice": t("det_c_inv"), "buyer": t("det_c_buyer"),
-                       "code": t("det_c_code"), "item": t("det_c_item"), "inner": t("det_c_inner"),
-                       "pcs": t("det_c_pcs"), "carton": t("det_c_carton"), "net": t("det_c_net")}
-            fmt = {"net": "{:,.1f}"}
-            it = iter(shades)
-            row_style = lambda r: next(it, "")
-        if not df["buyer"].astype(bool).any():                 # file không có cột khách hàng -> bỏ cột
-            shown = shown.drop(columns=["buyer"])
-        st.markdown(
-            html_table(shown, headers=headers, fmt=fmt, row_style=row_style, max_height=560,
-                       is_total=lambda r: r.get("day") == TOTAL_MARK),
-            unsafe_allow_html=True,
-        )
-        if total_rows > CAP:
-            st.caption(t("det_capped", a=f"{CAP:,}", b=f"{total_rows:,}"))
+            if view == "inv":
+                tbl = inv_sum.copy()
+                tot = {"day": TOTAL_MARK, "invoice": "", "buyer": "", "lines": tbl["lines"].sum(), "items": n_item,
+                       "inner": tbl["inner"].sum(), "pcs": tbl["pcs"].sum(), "carton": tbl["carton"].sum(),
+                       "net": tbl["net"].sum()}
+                shown = tbl.head(CAP).copy()
+                shown["day"] = shown["day"].dt.strftime("%d/%m/%Y")
+                shown = pd.concat([shown, pd.DataFrame([tot])], ignore_index=True)
+                headers = {"day": t("det_c_date"), "invoice": t("det_c_inv"), "buyer": t("det_c_buyer"),
+                           "lines": t("det_c_lines"), "items": t("det_c_items"), "inner": t("det_c_inner"),
+                           "pcs": t("det_c_pcs"), "carton": t("det_c_carton"), "net": t("det_c_net")}
+                total_rows = len(tbl)
+                if not has_buyer:
+                    shown = shown.drop(columns=["buyer"])
+                st.markdown(
+                    html_table(shown, headers=headers, fmt=fmt, max_height=560,
+                               is_total=lambda r: r.get("day") == TOTAL_MARK),
+                    unsafe_allow_html=True,
+                )
+            else:
+                tbl = df[["day", "invoice", "buyer", "code", "item", "inner", "pcs", "carton", "net"]].copy()
+                total_rows = len(tbl)
+                shown = tbl.head(CAP).copy()
+                gid, shades, prev, k = [], [], None, 0
+                for dv, iv in zip(shown["day"], shown["invoice"]):
+                    if (dv, iv) != prev:
+                        k += 1
+                        prev = (dv, iv)
+                    gid.append(k)
+                    shades.append("#EFF6FF" if k % 2 else "#FFFFFF")
+                shown["day"] = shown["day"].dt.strftime("%d/%m/%Y")
+                tot = {"day": TOTAL_MARK, "invoice": "", "buyer": "", "code": "", "item": "",
+                       "inner": tbl["inner"].sum(), "pcs": tbl["pcs"].sum(), "carton": tbl["carton"].sum(),
+                       "net": tbl["net"].sum()}
+                shown = pd.concat([shown, pd.DataFrame([tot])], ignore_index=True)
+                headers = {"day": t("det_c_date"), "invoice": t("det_c_inv"), "buyer": t("det_c_buyer"),
+                           "code": t("det_c_code"), "item": t("det_c_item"), "inner": t("det_c_inner"),
+                           "pcs": t("det_c_pcs"), "carton": t("det_c_carton"), "net": t("det_c_net")}
+                merge_cols = ["day", "invoice", "buyer"]
+                if not has_buyer:
+                    shown = shown.drop(columns=["buyer"])
+                    merge_cols = ["day", "invoice"]
+                st.markdown(
+                    html_table_merged(shown, headers, set(merge_cols), gid, shades, fmt),
+                    unsafe_allow_html=True,
+                )
+            if total_rows > CAP:
+                st.caption(t("det_capped", a=f"{CAP:,}", b=f"{total_rows:,}"))
 
 
 def build_yarn_xlsx(yarn_cur_summary, pivot_yarn_display, pivot_headers, m_code, lang):
