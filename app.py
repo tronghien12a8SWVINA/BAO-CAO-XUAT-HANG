@@ -113,6 +113,11 @@ TR = {
         "ERP invoices: {rows} rows • {a} → {b} • matched {n} items ({q} pcs)",
         "ERP 송장: {rows}행 • {a} → {b} • {n}개 품목 일치 ({q} pcs)",
     ),
+    "ship_drive_mod": _t(
+        "Bản file trên Drive được sửa lúc: {t}",
+        "Drive copy last modified: {t}",
+        "Drive 파일 수정 시각: {t}",
+    ),
     "ship_today_none": _t(
         "Hôm nay ({d}): file hóa đơn CHƯA có dòng nào. Nếu ERP đã có hóa đơn hôm nay thì tool tự tải về Drive chưa chạy lại — chạy lại tool, rồi bấm Làm mới ngay.",
         "Today ({d}): the invoice file has NO rows yet. If ERP already has invoices today, the auto-download to Drive has not run again — run it, then press Refresh now.",
@@ -1486,10 +1491,27 @@ def parse_google_link(url: str, bare_kind: str = "sheet"):
     return None
 
 
+_TL = threading.local()
+
+
 def _http_get(url: str, timeout: int = 40) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+        data = resp.read()
+        hdrs = getattr(resp, "headers", None)
+        _TL.last_modified = (hdrs.get("Last-Modified", "") if hdrs is not None else "") or ""
+        return data
+
+
+def _fmt_last_modified(raw: str) -> str:
+    """'Thu, 25 Dec 2026 06:43:10 GMT' -> '13:43:10 25/12/2026' (giờ Việt Nam); rỗng nếu máy chủ không gửi."""
+    if not raw:
+        return ""
+    try:
+        from email.utils import parsedate_to_datetime
+        return parsedate_to_datetime(raw).astimezone(LOCAL_TZ).strftime("%H:%M:%S %d/%m/%Y")
+    except Exception:
+        return ""
 
 
 def _looks_html(b: bytes) -> bool:
@@ -1504,7 +1526,7 @@ def _download_google(ref: str) -> bytes:
         if data[:2] != b"PK":   # Google trả về trang đăng nhập thay vì file xlsx
             raise PermissionError("gsheet_not_shared")
         return data
-    data = _http_get(f"https://drive.google.com/uc?export=download&id={fid}")
+    data = _http_get(f"https://drive.google.com/uc?export=download&id={fid}&_cb={int(time.time())}")
     if _looks_html(data):       # có thể là trang xác nhận: thử máy chủ tải trực tiếp
         data = _http_get(f"https://drive.usercontent.google.com/download?id={fid}&export=download&confirm=t")
     if _looks_html(data) or not data:
@@ -1531,7 +1553,10 @@ def get_google_files(refs):
 
     def job(r):
         try:
+            _TL.last_modified = ""
             b = _download_google(r)
+            with store["lock"]:
+                store.setdefault("lm", {})[r] = _fmt_last_modified(getattr(_TL, "last_modified", ""))
             return r, (b, now_local().strftime("%H:%M:%S %d/%m/%Y"), hashlib.md5(b).hexdigest())
         except Exception as ex:
             return r, ex
@@ -1544,6 +1569,11 @@ def get_google_files(refs):
                     with store["lock"]:
                         store["items"][r] = (time.time(), res)
     return out
+
+
+def drive_modified(ref) -> str:
+    """Giờ sửa file trên Drive (nếu Google trả về), đã đổi sang giờ Việt Nam."""
+    return _dl_store().get("lm", {}).get(ref, "")
 
 
 def clear_google_cache():
@@ -2043,6 +2073,9 @@ if inv_ref:
     else:
         inv_bytes, inv_updated, inv_md5 = fetched[inv_ref]
         box_inv.caption(t("ship_connected_drive", t=inv_updated))
+        _mod = drive_modified(inv_ref)
+        if _mod:
+            box_inv.caption(t("ship_drive_mod", t=_mod))
 
 if file_bytes is not None:
     if is_csv:
