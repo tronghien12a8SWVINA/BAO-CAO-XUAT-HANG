@@ -183,7 +183,7 @@ TR = {
     "det_c_date": _t("Ngày xuất", "Ship date", "출하일"),
     "det_c_inv": _t("Invoice", "Invoice", "인보이스"),
     "det_c_buyer": _t("Khách hàng", "Customer", "고객"),
-    "det_c_code": _t("Mã hàng", "Item code", "품목 코드"),
+    "det_c_code": _t("Mã ERP", "ERP code", "ERP 코드"),
     "det_c_item": _t("Tên hàng", "Item name", "품명"),
     "det_c_inner": _t("Inner", "Inner", "이너"),
     "det_c_pcs": _t("Số lượng (pcs)", "Qty (pcs)", "수량 (pcs)"),
@@ -950,10 +950,20 @@ def report_codes_cached(data_key, _df_info):
     return out
 
 
+@st.cache_data(show_spinner=False, max_entries=4)
+def report_code_labels_cached(data_key, _df_info):
+    """Mã (đã chuẩn hoá) -> nội dung ô ERP SW CODE của báo cáo, vd '8970' -> '8970;014652' (hiện đủ các mã của hàng)."""
+    out = {}
+    for cell in _df_info["ERP SW CODE"]:
+        for c in split_item_codes(cell):
+            out.setdefault(c, str(cell).strip())          # mã thuộc dòng đầu tiên chứa nó (như khi tính số xuất)
+    return out
+
+
 def build_detail_xlsx(det_df, inv_df):
     """File Excel chi tiết xuất hàng đã lọc (dựng khi bấm tải)."""
     buffer = io.BytesIO()
-    cols = ["day", "invoice", "buyer", "code", "item", "inner", "pcs", "carton", "net"]
+    cols = ["day", "invoice", "buyer", "erp", "item", "inner", "pcs", "carton", "net"]
     labels = ["det_c_date", "det_c_inv", "det_c_buyer", "det_c_code", "det_c_item",
               "det_c_inner", "det_c_pcs", "det_c_carton", "det_c_net"]
     ex = det_df[cols].copy()
@@ -1053,7 +1063,9 @@ def render_detail_tab(inv_bytes, inv_md5, data_key, df_info, default_from, defau
         st.warning(t("det_empty"))
         return
     codes = report_codes_cached(data_key, df_info)
-    det_all = det_all[det_all["code"].isin(codes)]          # chỉ các mã có trong báo cáo
+    det_all = det_all[det_all["code"].isin(codes)].copy()   # chỉ các mã có trong báo cáo
+    labels_map = report_code_labels_cached(data_key, df_info)
+    det_all["erp"] = det_all["code"].map(labels_map).fillna(det_all["code"])   # hàng có 2 mã -> hiện cả hai
     if det_all.empty:
         st.warning(t("det_empty"))
         return
@@ -1248,7 +1260,7 @@ def render_detail_tab(inv_bytes, inv_md5, data_key, df_info, default_from, defau
                     unsafe_allow_html=True,
                 )
             else:
-                tbl = df[["day", "invoice", "buyer", "code", "item", "inner", "pcs", "carton", "net"]].copy()
+                tbl = df[["day", "invoice", "buyer", "erp", "item", "inner", "pcs", "carton", "net"]].copy()
                 total_rows = len(tbl)
                 shown = tbl.head(CAP).copy()
                 gid, shades, prev, k = [], [], None, 0
@@ -1259,12 +1271,12 @@ def render_detail_tab(inv_bytes, inv_md5, data_key, df_info, default_from, defau
                     gid.append(k)
                     shades.append("#EFF6FF" if k % 2 else "#FFFFFF")
                 shown["day"] = shown["day"].dt.strftime("%d/%m/%Y")
-                tot = {"day": TOTAL_MARK, "invoice": "", "buyer": "", "code": "", "item": "",
+                tot = {"day": TOTAL_MARK, "invoice": "", "buyer": "", "erp": "", "item": "",
                        "inner": tbl["inner"].sum(), "pcs": tbl["pcs"].sum(), "carton": tbl["carton"].sum(),
                        "net": tbl["net"].sum()}
                 shown = pd.concat([shown, pd.DataFrame([tot])], ignore_index=True)
                 headers = {"day": t("det_c_date"), "invoice": t("det_c_inv"), "buyer": t("det_c_buyer"),
-                           "code": t("det_c_code"), "item": t("det_c_item"), "inner": t("det_c_inner"),
+                           "erp": t("det_c_code"), "item": t("det_c_item"), "inner": t("det_c_inner"),
                            "pcs": t("det_c_pcs"), "carton": t("det_c_carton"), "net": t("det_c_net")}
                 merge_cols = ["day", "invoice", "buyer"]
                 if not has_buyer:
