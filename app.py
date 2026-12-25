@@ -113,6 +113,16 @@ TR = {
         "ERP invoices: {rows} rows • {a} → {b} • matched {n} items ({q} pcs)",
         "ERP 송장: {rows}행 • {a} → {b} • {n}개 품목 일치 ({q} pcs)",
     ),
+    "ship_today_none": _t(
+        "Hôm nay ({d}): file hóa đơn CHƯA có dòng nào. Nếu ERP đã có hóa đơn hôm nay thì tool tự tải về Drive chưa chạy lại — chạy lại tool, rồi bấm Làm mới ngay.",
+        "Today ({d}): the invoice file has NO rows yet. If ERP already has invoices today, the auto-download to Drive has not run again — run it, then press Refresh now.",
+        "오늘({d}): 송장 파일에 아직 행이 없습니다. ERP에 오늘 송장이 있다면 Drive 자동 다운로드가 다시 실행되지 않은 것입니다 — 실행 후 지금 새로고침을 누르세요.",
+    ),
+    "ship_today": _t(
+        "Hôm nay ({d}): {n} dòng hóa đơn • {q} pcs thuộc báo cáo",
+        "Today ({d}): {n} invoice rows • {q} pcs in the report",
+        "오늘({d}): 송장 {n}행 • 보고서 해당 {q} pcs",
+    ),
     "ship_none": _t(
         "Chưa có dữ liệu xuất hàng: dán link file CSV hóa đơn trên Drive. Khi chưa có, thực xuất tạm tính bằng 0.",
         "No shipment data yet: paste the link of the invoice CSV on Drive. Until then shipped is shown as 0.",
@@ -1396,7 +1406,7 @@ def count_remaining_working_days(year: int, month: int, ref_date: date = None) -
 
 GSHEET_CONFIG_FILE = "gsheet_link.txt"
 INVOICE_CONFIG_FILE = "invoice_link.txt"
-DL_TTL = 1800   # giây: file đã tải được giữ trong bộ nhớ; bấm "Làm mới" để tải lại ngay
+DL_TTL = 300    # giây: file đã tải được giữ trong bộ nhớ (5 phút); bấm "Làm mới ngay" để tải lại tức thì
 
 
 def load_saved_link(path: str) -> str:
@@ -2079,6 +2089,15 @@ if file_bytes is not None:
                     a=inv_stats["d_min"].strftime("%d/%m/%Y"), b=inv_stats["d_max"].strftime("%d/%m/%Y"),
                     n=ship_stats["matched_items"], q=f"{ship_stats['matched_pcs']:,.0f}",
                 ))
+            _td = pd.Timestamp(today_local())
+            _n_td = int((inv_grouped["day"] == _td).sum())
+            _lbl_td = _td.strftime("%d/%m/%Y")
+            if _n_td == 0:
+                box_inv.warning(t("ship_today_none", d=_lbl_td))
+            else:
+                _col_td = _td.strftime("%Y-%m-%d")
+                _q_td = float(df_daily[_col_td].sum()) if _col_td in df_daily.columns else 0.0
+                box_inv.caption(t("ship_today", d=_lbl_td, n=_n_td, q=f"{_q_td:,.0f}"))
             if ship_stats["unmatched_items"]:
                 box_inv.caption(t("ship_unmatched", n=ship_stats["unmatched_items"], q=f"{ship_stats['unmatched_pcs']:,.0f}"))
             if inv_stats["bad_rows"]:
@@ -2117,12 +2136,16 @@ if file_bytes is not None:
 
     if month_date_cols:
         min_d, max_d = min(month_dates), max(month_dates)
-
+        _m_first = date(m_year, m_num, 1)
+        _m_last = date(m_year, m_num, calendar.monthrange(m_year, m_num)[1])
+        _today = today_local()
+        # mặc định "đến ngày" = ngày xuất cuối cùng, nhưng nếu hôm nay (cùng tháng) muộn hơn thì lấy hôm nay
+        end_default = _today if (max_d < _today <= _m_last) else max_d
         start_d = st.sidebar.date_input(
-            t("date_from"), value=min_d, min_value=min_d, max_value=max_d
+            t("date_from"), value=min_d, min_value=_m_first, max_value=_m_last
         )
         end_d = st.sidebar.date_input(
-            t("date_to"), value=max_d, min_value=min_d, max_value=max_d
+            t("date_to"), value=end_default, min_value=_m_first, max_value=_m_last
         )
         if start_d > end_d:
             start_d, end_d = end_d, start_d
