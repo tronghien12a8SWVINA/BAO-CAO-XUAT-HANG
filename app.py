@@ -605,6 +605,24 @@ st.markdown(
         .kpi-value { font-size: 29px; }
     }
 
+    /* ===== THANH TAB TRÊN MÀN HÌNH HẸP: 3 ô đều nhau, chữ xuống dòng (không bị tràn / cắt mất tab) ===== */
+    @media (max-width: 900px) {
+        .stTabs [data-baseweb="tab-list"], [data-testid="stTabs"] [role="tablist"] {
+            display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+            overflow: visible !important; padding: 6px;
+        }
+        .stTabs [data-baseweb="tab"], [data-testid="stTabs"] [role="tab"] {
+            width: 100%; min-width: 0; padding: 8px 4px !important; white-space: normal !important;
+            display: flex; align-items: center; justify-content: center; text-align: center;
+        }
+        [data-testid="stTabs"] [role="tab"] p {
+            font-size: 12.5px !important; line-height: 1.25; letter-spacing: 0.1px; overflow-wrap: anywhere;
+        }
+    }
+    @media (max-width: 380px) {
+        [data-testid="stTabs"] [role="tab"] p { font-size: 11px !important; }
+    }
+
     /* ===== ĐIỆN THOẠI ===== */
     @media (max-width: 768px) {
         .block-container { padding: 0.8rem 0.65rem 1.5rem 0.65rem !important; }
