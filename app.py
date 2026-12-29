@@ -40,6 +40,34 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+# Điện thoại / tab trình duyệt để nền lâu thì trang bị "đóng băng" ở dữ liệu (và ngày) cũ.
+# Khi người dùng quay lại sau hơn RELOAD_AFTER_MIN phút, tự tải lại trang để lấy dữ liệu mới nhất
+# (giữ nguyên địa chỉ có ?gs=...&inv=...). Mã được gắn vào trang cha một lần duy nhất.
+RELOAD_AFTER_MIN = 10
+_VIS_JS = """
+<script>
+(function () {
+  try {
+    var P = window.parent, D = P.document;
+    if (P.__bcWatch) { return; }
+    P.__bcWatch = true;
+    var s = D.createElement('script');
+    s.textContent = "(function(){var h=null,LIM=%d*60*1000;" +
+      "function onVis(){if(document.hidden){h=Date.now();}" +
+      "else if(h!==null&&Date.now()-h>LIM){h=null;location.reload();}}" +
+      "document.addEventListener('visibilitychange',onVis);" +
+      "window.addEventListener('pageshow',function(e){if(e.persisted){location.reload();}});})();";
+    D.head.appendChild(s);
+  } catch (e) {}
+})();
+</script>
+""" % RELOAD_AFTER_MIN
+try:
+    import streamlit.components.v1 as _components
+    _components.html(_VIS_JS, height=0)
+except Exception:
+    pass
+
 # =============================================================================
 # ĐA NGÔN NGỮ: TIẾNG VIỆT / ENGLISH / 한국어
 # =============================================================================
