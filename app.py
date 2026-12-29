@@ -1411,7 +1411,7 @@ def count_remaining_working_days(year: int, month: int, ref_date: date = None) -
 
 GSHEET_CONFIG_FILE = "gsheet_link.txt"
 INVOICE_CONFIG_FILE = "invoice_link.txt"
-DL_TTL = 300    # giây: file đã tải được giữ trong bộ nhớ (5 phút); bấm "Làm mới ngay" để tải lại tức thì
+DL_TTL = 120    # giây: trong cùng một phiên, file đã tải được giữ 2 phút; MỞ / F5 TRANG luôn tải bản mới nhất
 
 
 def load_saved_link(path: str) -> str:
@@ -1539,14 +1539,14 @@ def _dl_store():
     return {"lock": threading.Lock(), "items": {}}
 
 
-def get_google_files(refs):
+def get_google_files(refs, force=False):
     """Tải các file Google CHƯA có trong bộ nhớ (hoặc đã quá DL_TTL) SONG SONG; file đã có thì dùng ngay.
     Trả về {ref: (bytes, giờ tải, md5) hoặc Exception}."""
     store, now, out, todo = _dl_store(), time.time(), {}, []
     with store["lock"]:
         for r in dict.fromkeys(refs):
             hit = store["items"].get(r)
-            if hit and now - hit[0] < DL_TTL:
+            if hit and not force and now - hit[0] < DL_TTL:
                 out[r] = hit[1]
             else:
                 todo.append(r)
@@ -2039,8 +2039,10 @@ if inv_link.strip():
 refs = [r for r in (main_ref, inv_ref) if r]
 fetched = {}
 if refs:
+    _first_load = not st.session_state.get("_synced_once")      # phiên mới (mở / F5 trang) -> luôn tải bản mới nhất
+    st.session_state["_synced_once"] = True
     with st.spinner(t("syncing")):
-        fetched = get_google_files(refs)
+        fetched = get_google_files(refs, force=_first_load)
 
 
 def _google_error(box, err):
