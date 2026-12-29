@@ -124,6 +124,11 @@ TR = {
         "If md5 and size do not change after you edited the file on Google, Google is still serving the old copy (sync not finished). Wait a few minutes and press Refresh now.",
         "Google에서 파일을 수정했는데 md5와 크기가 그대로면 Google이 아직 이전 파일을 제공 중입니다(동기화 미완료). 몇 분 뒤 지금 새로고침을 누르세요.",
     ),
+    "ship_drive_old": _t(
+        "File hóa đơn mà link đang trỏ tới được sửa lần cuối cách đây {h} giờ. Nếu trong thư mục Drive đã có file mới hơn thì link đang trỏ vào BẢN CŨ (Drive đã tạo file mới thay thế): hãy mở file hiện tại trong thư mục → Chia sẻ → Sao chép đường liên kết, dán lại vào ô link.",
+        "The invoice file this link points to was last modified {h} hours ago. If the Drive folder has a newer file, the link points to an OLD copy (Drive replaced it with a new file): open the current file → Share → Copy link, and paste it again.",
+        "이 링크가 가리키는 송장 파일은 {h}시간 전에 마지막으로 수정되었습니다. Drive 폴더에 더 새로운 파일이 있다면 링크가 이전 파일을 가리키는 것입니다: 현재 파일 → 공유 → 링크 복사 후 다시 붙여넣으세요.",
+    ),
     "ship_drive_mod": _t(
         "Bản file trên Drive được sửa lúc: {t}",
         "Drive copy last modified: {t}",
@@ -1605,6 +1610,11 @@ def get_google_files(refs, force=False):
             b = _download_google(r)
             with store["lock"]:
                 store.setdefault("lm", {})[r] = _fmt_last_modified(getattr(_TL, "last_modified", ""))
+                try:
+                    from email.utils import parsedate_to_datetime
+                    store.setdefault("lm_ts", {})[r] = parsedate_to_datetime(getattr(_TL, "last_modified", "")).timestamp()
+                except Exception:
+                    pass
                 store.setdefault("meta", {})[r] = {
                     "secs": time.time() - _t0, "size": len(b), "md5": hashlib.md5(b).hexdigest()[:8],
                     "server": _fmt_last_modified(getattr(_TL, "server_date", "")),
@@ -1626,6 +1636,12 @@ def get_google_files(refs, force=False):
 def drive_modified(ref) -> str:
     """Giờ sửa file trên Drive (nếu Google trả về), đã đổi sang giờ Việt Nam."""
     return _dl_store().get("lm", {}).get(ref, "")
+
+
+def drive_age_hours(ref):
+    """Số giờ kể từ lần sửa cuối của file trên Drive (None nếu Google không trả thông tin)."""
+    ts = _dl_store().get("lm_ts", {}).get(ref)
+    return None if ts is None else max(0.0, (time.time() - ts) / 3600)
 
 
 def drive_meta(ref) -> dict:
@@ -2135,6 +2151,9 @@ if inv_ref:
         _mod = drive_modified(inv_ref)
         if _mod:
             box_inv.caption(t("ship_drive_mod", t=_mod))
+            _age = drive_age_hours(inv_ref)
+            if _age is not None and _age >= 3:
+                box_inv.warning(t("ship_drive_old", h=f"{_age:.0f}"))
 
 def _diag_line(label, ref, fetched_at, nbytes):
     m = drive_meta(ref)
