@@ -221,6 +221,16 @@ TR = {
         "Showing the first {a} of {b} rows. Download Excel for the full list.",
         "처음 {a}/{b}행만 표시합니다. 전체는 Excel로 받으세요.",
     ),
+    "det_miss_title": _t(
+        "Dòng hóa đơn CHƯA khớp báo cáo: {n} dòng • {q} pcs (bấm để xem)",
+        "Invoice lines NOT matched to the report: {n} rows • {q} pcs (click to view)",
+        "보고서와 일치하지 않는 송장 행: {n}행 • {q} pcs (클릭하여 보기)",
+    ),
+    "det_miss_hint": _t(
+        "Các dòng dưới đây có ItemCode không nằm trong cột ERP SW CODE của file Google nên KHÔNG được tính vào báo cáo. Nếu là hàng của báo cáo, hãy thêm mã vào cột ERP SW CODE (nhiều mã ngăn bằng dấu ;), rồi bấm Làm mới ngay.",
+        "These lines have an ItemCode that is not in the ERP SW CODE column of the Google file, so they are NOT counted. If they belong to the report, add the code to ERP SW CODE (separate several codes with ;), then press Refresh now.",
+        "아래 행은 ItemCode가 Google 파일의 ERP SW CODE 열에 없어 집계되지 않습니다. 보고서 품목이면 ERP SW CODE에 코드를 추가(여러 코드는 ;로 구분)한 뒤 지금 새로고침을 누르세요.",
+    ),
     "det_dl": _t("Tải Excel chi tiết", "Download detail Excel", "상세 Excel 다운로드"),
     "det_c_date": _t("Ngày xuất", "Ship date", "출하일"),
     "det_c_inv": _t("Invoice", "Invoice", "인보이스"),
@@ -1121,6 +1131,7 @@ def render_detail_tab(inv_bytes, inv_md5, data_key, df_info, default_from, defau
         st.warning(t("det_empty"))
         return
     codes = report_codes_cached(data_key, df_info)
+    det_full = det_all
     det_all = det_all[det_all["code"].isin(codes)].copy()   # chỉ các mã có trong báo cáo
     labels_map = report_code_labels_cached(data_key, df_info)
     det_all["erp"] = det_all["code"].map(labels_map).fillna(det_all["code"])   # hàng có 2 mã -> hiện cả hai
@@ -1339,6 +1350,29 @@ def render_detail_tab(inv_bytes, inv_md5, data_key, df_info, default_from, defau
                 )
             if total_rows > CAP:
                 st.caption(t("det_capped", a=f"{CAP:,}", b=f"{total_rows:,}"))
+
+        # Dòng hóa đơn trong khoảng ngày đang chọn nhưng mã KHÔNG có trong cột ERP SW CODE -> báo cáo bỏ qua
+        miss = det_full[
+            (det_full["day"] >= pd.Timestamp(a)) & (det_full["day"] <= pd.Timestamp(b))
+            & ~det_full["code"].isin(codes)
+        ]
+        if len(miss):
+            miss = miss.sort_values(["day", "invoice", "item"], ascending=[False, True, True], kind="stable")
+            with st.expander(t("det_miss_title", n=f"{len(miss):,}", q=f"{miss['pcs'].sum():,.0f}")):
+                st.caption(t("det_miss_hint"))
+                mshow = miss.head(300)[["day", "invoice", "code", "item", "pcs"]].copy()
+                mshow["day"] = mshow["day"].dt.strftime("%d/%m/%Y")
+                mshow = pd.concat([mshow, pd.DataFrame([{
+                    "day": TOTAL_MARK, "invoice": "", "code": "", "item": "", "pcs": miss["pcs"].sum()}])],
+                    ignore_index=True)
+                st.markdown(
+                    html_table(mshow, headers={"day": t("det_c_date"), "invoice": t("det_c_inv"),
+                                               "code": "ItemCode", "item": t("det_c_item"), "pcs": t("det_c_pcs")},
+                               max_height=420, is_total=lambda r: r.get("day") == TOTAL_MARK),
+                    unsafe_allow_html=True,
+                )
+                if len(miss) > 300:
+                    st.caption(t("det_capped", a="300", b=f"{len(miss):,}"))
 
 
 def build_yarn_xlsx(yarn_cur_summary, pivot_yarn_display, pivot_headers, m_code, lang):
