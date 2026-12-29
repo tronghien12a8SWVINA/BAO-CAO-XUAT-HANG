@@ -113,6 +113,17 @@ TR = {
         "ERP invoices: {rows} rows • {a} → {b} • matched {n} items ({q} pcs)",
         "ERP 송장: {rows}행 • {a} → {b} • {n}개 품목 일치 ({q} pcs)",
     ),
+    "diag_title": _t("Kiểm tra nguồn dữ liệu", "Data source check", "데이터 소스 점검"),
+    "diag_main": _t("File báo cáo (Google Sheets)", "Report file (Google Sheets)", "보고서 파일 (Google Sheets)"),
+    "diag_inv": _t("File hóa đơn (Drive)", "Invoice file (Drive)", "송장 파일 (Drive)"),
+    "diag_fetched": _t("tải lúc", "fetched", "다운로드"),
+    "diag_modified": _t("Drive sửa lúc", "Drive modified", "Drive 수정"),
+    "diag_server": _t("Google trả lúc", "Google replied", "Google 응답"),
+    "diag_hint": _t(
+        "Nếu md5 và dung lượng không đổi sau khi bạn đã sửa file trên Google, nghĩa là Google vẫn đang trả bản cũ (chưa đồng bộ xong). Chờ ít phút rồi bấm Làm mới ngay.",
+        "If md5 and size do not change after you edited the file on Google, Google is still serving the old copy (sync not finished). Wait a few minutes and press Refresh now.",
+        "Google에서 파일을 수정했는데 md5와 크기가 그대로면 Google이 아직 이전 파일을 제공 중입니다(동기화 미완료). 몇 분 뒤 지금 새로고침을 누르세요.",
+    ),
     "ship_drive_mod": _t(
         "Bản file trên Drive được sửa lúc: {t}",
         "Drive copy last modified: {t}",
@@ -1500,6 +1511,7 @@ def _http_get(url: str, timeout: int = 40) -> bytes:
         data = resp.read()
         hdrs = getattr(resp, "headers", None)
         _TL.last_modified = (hdrs.get("Last-Modified", "") if hdrs is not None else "") or ""
+        _TL.server_date = (hdrs.get("Date", "") if hdrs is not None else "") or ""
         return data
 
 
@@ -1522,7 +1534,7 @@ def _download_google(ref: str) -> bytes:
     """ref = 'sheet:<id>' (Google Sheets, xuất xlsx) hoặc 'drive:<id>' (file bất kỳ lưu trên Drive: .xlsx/.csv)."""
     kind, fid = ref.split(":", 1)
     if kind == "sheet":
-        data = _http_get(f"https://docs.google.com/spreadsheets/d/{fid}/export?format=xlsx", 25)
+        data = _http_get(f"https://docs.google.com/spreadsheets/d/{fid}/export?format=xlsx&_cb={int(time.time())}", 25)
         if data[:2] != b"PK":   # Google trả về trang đăng nhập thay vì file xlsx
             raise PermissionError("gsheet_not_shared")
         return data
@@ -1554,9 +1566,15 @@ def get_google_files(refs, force=False):
     def job(r):
         try:
             _TL.last_modified = ""
+            _TL.server_date = ""
+            _t0 = time.time()
             b = _download_google(r)
             with store["lock"]:
                 store.setdefault("lm", {})[r] = _fmt_last_modified(getattr(_TL, "last_modified", ""))
+                store.setdefault("meta", {})[r] = {
+                    "secs": time.time() - _t0, "size": len(b), "md5": hashlib.md5(b).hexdigest()[:8],
+                    "server": _fmt_last_modified(getattr(_TL, "server_date", "")),
+                }
             return r, (b, now_local().strftime("%H:%M:%S %d/%m/%Y"), hashlib.md5(b).hexdigest())
         except Exception as ex:
             return r, ex
@@ -1574,6 +1592,10 @@ def get_google_files(refs, force=False):
 def drive_modified(ref) -> str:
     """Giờ sửa file trên Drive (nếu Google trả về), đã đổi sang giờ Việt Nam."""
     return _dl_store().get("lm", {}).get(ref, "")
+
+
+def drive_meta(ref) -> dict:
+    return _dl_store().get("meta", {}).get(ref, {})
 
 
 def clear_google_cache():
@@ -2017,6 +2039,7 @@ box_inv = st.sidebar.container()       # trạng thái file hóa đơn
 if st.sidebar.button(t("btn_refresh"), key="refresh_all", **STRETCH_BTN):
     clear_google_cache()
     st.rerun()
+box_diag = st.sidebar.container()       # khung "Kiểm tra nguồn dữ liệu" (điền sau khi tải xong)
 
 # Link -> tham chiếu file; tự lưu link khi đổi
 main_ref = inv_ref = None
@@ -2078,6 +2101,26 @@ if inv_ref:
         _mod = drive_modified(inv_ref)
         if _mod:
             box_inv.caption(t("ship_drive_mod", t=_mod))
+
+def _diag_line(label, ref, fetched_at, nbytes):
+    m = drive_meta(ref)
+    parts = [f"**{label}**", f"{t('diag_fetched')}: {fetched_at}", f"{nbytes / 1024:,.0f} KB", f"md5 {m.get('md5', '?')}"]
+    if m.get("secs") is not None:
+        parts.append(f"{m['secs']:.1f}s")
+    if drive_modified(ref):
+        parts.append(f"{t('diag_modified')}: {drive_modified(ref)}")
+    if m.get("server"):
+        parts.append(f"{t('diag_server')}: {m['server']}")
+    return " • ".join(parts)
+
+
+if file_bytes is not None or inv_bytes is not None:
+    with box_diag.expander(t("diag_title")):
+        if file_bytes is not None and main_ref:
+            st.caption(_diag_line(t("diag_main"), main_ref, last_updated_str, len(file_bytes)))
+        if inv_bytes is not None and inv_ref:
+            st.caption(_diag_line(t("diag_inv"), inv_ref, inv_updated, len(inv_bytes)))
+        st.caption(t("diag_hint"))
 
 if file_bytes is not None:
     if is_csv:
