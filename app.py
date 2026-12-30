@@ -519,33 +519,34 @@ st.markdown(
     /* ---------- Banner ---------- */
     .dashboard-header {
         position: relative; overflow: hidden;
-        background: linear-gradient(120deg, #0B1F5C 0%, #1D4ED8 48%, #06B6D4 100%);
-        padding: 26px 28px; border-radius: 20px; color: #FFFFFF; margin-bottom: 20px;
-        box-shadow: 0 10px 28px rgba(29, 78, 216, 0.28);
+        background: linear-gradient(135deg, #FFFFFF 0%, #FFF5F7 55%, #F9E3E9 100%);
+        padding: 26px 28px 24px 28px; border-radius: 20px; color: #3B0A1A; margin-bottom: 20px;
+        border: 1px solid #EBC9D2; border-top: 6px solid #8B1538;
+        box-shadow: 0 10px 28px rgba(139, 21, 56, 0.16);
         display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
     }
     .dashboard-header::before {
         content: ""; position: absolute; right: -60px; top: -80px; width: 260px; height: 260px;
-        border-radius: 50%; background: rgba(255,255,255,0.10);
+        border-radius: 50%; background: rgba(139,21,56,0.07);
     }
     .dashboard-header::after {
         content: ""; position: absolute; left: -50px; bottom: -90px; width: 220px; height: 220px;
-        border-radius: 50%; background: rgba(251,191,36,0.20);
+        border-radius: 50%; background: rgba(139,21,56,0.06);
     }
     .dashboard-header > * { position: relative; z-index: 1; }
     .brand-logo {
-        display: inline-flex; align-items: center; justify-content: center; background: #FFFFFF;
-        border-radius: 14px; padding: 9px 20px; margin: 0 auto 14px auto;
-        box-shadow: 0 6px 18px rgba(2, 6, 40, 0.28);
+        display: inline-flex; align-items: center; justify-content: center; background: transparent;
+        padding: 2px 0; margin: 0 auto 6px auto;
     }
-    .brand-logo img { height: 40px; width: auto; display: block; }
-    .dashboard-title { font-size: 30px; font-weight: 900; letter-spacing: 0.6px; margin: 0; color: #FFFFFF; line-height: 1.2; }
-    .dashboard-subtitle { font-size: 16px; color: #DBF4FF; margin-top: 4px; }
+    .brand-logo img { height: 52px; width: auto; display: block; }
+    .dashboard-title { font-size: 30px; font-weight: 900; letter-spacing: 0.6px; margin: 0; color: #7A1230; line-height: 1.2; }
+    .dashboard-subtitle { font-size: 16px; color: #3F3F46; font-weight: 500; margin-top: 4px; }
     .period-badge {
-        background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.55);
-        padding: 9px 20px; border-radius: 999px; font-size: 15px; font-weight: 700; color: #FFFFFF;
-        backdrop-filter: blur(4px);
+        background: #8B1538; border: 1px solid #8B1538;
+        padding: 9px 22px; border-radius: 999px; font-size: 15px; font-weight: 700; color: #FFFFFF;
+        box-shadow: 0 4px 12px rgba(139,21,56,0.28);
     }
+    .dashboard-header .updated-note { color: #52525B !important; font-weight: 600; opacity: 1; }
 
     /* ---------- Nhãn nhóm ---------- */
     .section-kicker {
@@ -737,8 +738,8 @@ st.markdown(
         .block-container { padding: 0.8rem 0.65rem 1.5rem 0.65rem !important; }
         .dashboard-header { padding: 18px 14px; border-radius: 16px; }
         .dashboard-title { font-size: 20px; }
-        .brand-logo { padding: 7px 14px; border-radius: 12px; margin-bottom: 10px; }
-        .brand-logo img { height: 30px; }
+        .brand-logo { padding: 0; margin-bottom: 4px; }
+        .brand-logo img { height: 38px; }
         .dashboard-subtitle { font-size: 13.5px; }
         .period-badge { font-size: 13px; padding: 7px 14px; }
         div[data-testid="stElementContainer"]:has(.kpi-row-marker) + div[data-testid="stHorizontalBlock"] {
