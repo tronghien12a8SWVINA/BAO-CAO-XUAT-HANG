@@ -120,6 +120,7 @@ TR = {
     ),
     "ship_connected_drive": _t("Đã kết nối file hóa đơn trên Drive • Cập nhật: {t}", "Invoice file on Drive connected • Updated: {t}", "Drive 송장 파일 연결됨 • 업데이트: {t}"),
     "ship_drive_bad_link": _t("Link chưa đúng. Cần link file Drive (drive.google.com/file/d/...) hoặc link Google Sheets.", "Invalid link. Use a Drive file link (drive.google.com/file/d/...) or a Google Sheets link.", "링크가 올바르지 않습니다. Drive 파일 링크(drive.google.com/file/d/...) 또는 Google Sheets 링크를 사용하세요."),
+    "src_exp_title": _t("Nguồn dữ liệu & liên kết (link)", "Data sources & links", "데이터 소스 및 링크"),
     "btn_refresh": _t("Làm mới ngay", "Refresh now", "지금 새로고침"),
     "syncing": _t("Đang đồng bộ dữ liệu từ Google Sheets...", "Syncing data from Google Sheets...", "Google Sheets에서 데이터 동기화 중..."),
     "connected": _t(
@@ -2115,37 +2116,41 @@ lang_code = st.sidebar.radio(
 )
 LANG = lang_code
 
-st.sidebar.header(t("src_header"))
+# Link + trạng thái kết nối được GOM vào 1 khung thu gọn (mặc định ẩn; tự mở nếu chưa có link nào)
 SRC_LABEL = {"gs": "src_gs", "file": "src_xlsx"}
-data_source = st.sidebar.radio(
-    "src",
-    options=["gs", "file"],
-    format_func=lambda k: t(SRC_LABEL[k]),
-    index=0,
-    label_visibility="collapsed",
-)
-default_url, gsheet_url, uploaded_file = "", "", None
-if data_source == "gs":
-    default_url = initial_link("gs", "GSHEET_LINK", GSHEET_CONFIG_FILE)
-    gsheet_url = st.sidebar.text_input(
-        t("gs_link"), value=default_url,
-        placeholder="https://docs.google.com/spreadsheets/d/...", help=t("gs_help"),
-    )
-else:
-    uploaded_file = st.sidebar.file_uploader(t("upload_label"), type=["xlsx", "csv"])
-box_main = st.sidebar.container()      # trạng thái kết nối + chọn sheet
-
-st.sidebar.header(t("ship_header"))
+default_url = initial_link("gs", "GSHEET_LINK", GSHEET_CONFIG_FILE)
 _inv_saved = initial_link("inv", "INVOICE_LINK", INVOICE_CONFIG_FILE)
-inv_link = st.sidebar.text_input(
-    t("ship_drive_link"), value=_inv_saved,
-    placeholder="https://drive.google.com/file/d/.../view", help=t("ship_drive_help"),
-)
-box_inv = st.sidebar.container()       # trạng thái file hóa đơn
+src_exp = st.sidebar.expander(t("src_exp_title"), expanded=not (default_url and _inv_saved))
+with src_exp:
+    st.markdown(f"**{t('src_header')}**")
+    data_source = st.radio(
+        "src",
+        options=["gs", "file"],
+        format_func=lambda k: t(SRC_LABEL[k]),
+        index=0,
+        label_visibility="collapsed",
+    )
+    gsheet_url, uploaded_file = "", None
+    if data_source == "gs":
+        gsheet_url = st.text_input(
+            t("gs_link"), value=default_url,
+            placeholder="https://docs.google.com/spreadsheets/d/...", help=t("gs_help"),
+        )
+    else:
+        uploaded_file = st.file_uploader(t("upload_label"), type=["xlsx", "csv"])
+    st.markdown(f"**{t('ship_header')}**")
+    inv_link = st.text_input(
+        t("ship_drive_link"), value=_inv_saved,
+        placeholder="https://drive.google.com/file/d/.../view", help=t("ship_drive_help"),
+    )
+    info_main = st.container()      # dòng trạng thái kết nối (ẩn trong khung này)
+    info_inv = st.container()
+    box_diag = st.container()       # thông tin kiểm tra nguồn dữ liệu
+box_main = st.sidebar.container()      # cảnh báo/lỗi + chọn sheet (luôn hiện)
+box_inv = st.sidebar.container()       # cảnh báo/lỗi file hóa đơn (luôn hiện)
 if st.sidebar.button(t("btn_refresh"), key="refresh_all", **STRETCH_BTN):
     clear_google_cache()
     st.rerun()
-box_diag = st.sidebar.container()       # khung "Kiểm tra nguồn dữ liệu" (điền sau khi tải xong)
 
 # Link -> tham chiếu file; tự lưu link khi đổi
 main_ref = inv_ref = None
@@ -2190,7 +2195,7 @@ if main_ref:
     else:
         file_bytes, last_updated_str, main_md5 = fetched[main_ref]
         is_csv = not file_bytes.startswith(b"PK")     # file trên Drive có thể là .csv
-        box_main.caption(t("connected", t=last_updated_str))
+        info_main.caption(t("connected", t=last_updated_str))
 elif uploaded_file is not None:
     file_bytes = uploaded_file.getvalue()
     is_csv = uploaded_file.name.lower().endswith(".csv")
@@ -2203,10 +2208,10 @@ if inv_ref:
         _google_error(box_inv, fetched[inv_ref])
     else:
         inv_bytes, inv_updated, inv_md5 = fetched[inv_ref]
-        box_inv.caption(t("ship_connected_drive", t=inv_updated))
+        info_inv.caption(t("ship_connected_drive", t=inv_updated))
         _mod = drive_modified(inv_ref)
         if _mod:
-            box_inv.caption(t("ship_drive_mod", t=_mod))
+            info_inv.caption(t("ship_drive_mod", t=_mod))
             _age = drive_age_hours(inv_ref)
             if _age is not None and _age >= 3:
                 box_inv.warning(t("ship_drive_old", h=f"{_age:.0f}"))
@@ -2224,7 +2229,8 @@ def _diag_line(label, ref, fetched_at, nbytes):
 
 
 if file_bytes is not None or inv_bytes is not None:
-    with box_diag.expander(t("diag_title")):
+    with box_diag:
+        st.markdown(f"**{t('diag_title')}**")
         if file_bytes is not None and main_ref:
             st.caption(_diag_line(t("diag_main"), main_ref, last_updated_str, len(file_bytes)))
         if inv_bytes is not None and inv_ref:
@@ -2271,7 +2277,7 @@ if file_bytes is not None:
         else:
             df_daily, ship_stats = build_daily_cached(data_key, df_info, inv_grouped)
             if inv_stats["d_min"] is not None:
-                box_inv.caption(t(
+                info_inv.caption(t(
                     "ship_loaded", rows=f"{inv_stats['rows']:,}",
                     a=inv_stats["d_min"].strftime("%d/%m/%Y"), b=inv_stats["d_max"].strftime("%d/%m/%Y"),
                     n=ship_stats["matched_items"], q=f"{ship_stats['matched_pcs']:,.0f}",
@@ -2284,11 +2290,11 @@ if file_bytes is not None:
             else:
                 _col_td = _td.strftime("%Y-%m-%d")
                 _q_td = float(df_daily[_col_td].sum()) if _col_td in df_daily.columns else 0.0
-                box_inv.caption(t("ship_today", d=_lbl_td, n=_n_td, q=f"{_q_td:,.0f}"))
+                info_inv.caption(t("ship_today", d=_lbl_td, n=_n_td, q=f"{_q_td:,.0f}"))
             if ship_stats["unmatched_items"]:
-                box_inv.caption(t("ship_unmatched", n=ship_stats["unmatched_items"], q=f"{ship_stats['unmatched_pcs']:,.0f}"))
+                info_inv.caption(t("ship_unmatched", n=ship_stats["unmatched_items"], q=f"{ship_stats['unmatched_pcs']:,.0f}"))
             if inv_stats["bad_rows"]:
-                box_inv.caption(t("ship_bad_rows", n=inv_stats["bad_rows"]))
+                info_inv.caption(t("ship_bad_rows", n=inv_stats["bad_rows"]))
     elif not inv_ref:
         box_inv.info(t("ship_none"))
 
