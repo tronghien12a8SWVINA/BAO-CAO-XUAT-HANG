@@ -85,15 +85,16 @@ _VIS_JS = """
 _LINK_JS_INNER = r"""
 (function () {
   var K = 'bc_links_v1';
-  function cur() { var q = new URLSearchParams(location.search); return {gs: q.get('gs') || '', inv: q.get('inv') || ''}; }
+  function cur() { var q = new URLSearchParams(location.search); return {gs: q.get('gs') || '', inv: q.get('inv') || '', stk: q.get('stk') || ''}; }
   function load() { try { return JSON.parse(localStorage.getItem(K) || '{}') || {}; } catch (e) { return {}; } }
   function save(o) { try { localStorage.setItem(K, JSON.stringify(o)); } catch (e) {} }
   var c = cur(), sv = load(), last = 0;
   try { last = parseInt(sessionStorage.getItem('bc_redir') || '0', 10) || 0; } catch (e) {}
-  if (Date.now() - last > 15000 && ((sv.gs && sv.gs !== c.gs) || (sv.inv && sv.inv !== c.inv))) {
+  if (Date.now() - last > 15000 && ((sv.gs && sv.gs !== c.gs) || (sv.inv && sv.inv !== c.inv) || (sv.stk && sv.stk !== c.stk))) {
     var q = new URLSearchParams(location.search);
     if (sv.gs) q.set('gs', sv.gs);
     if (sv.inv) q.set('inv', sv.inv);
+    if (sv.stk) q.set('stk', sv.stk);
     try { sessionStorage.setItem('bc_redir', String(Date.now())); } catch (e) {}
     location.replace(location.pathname + '?' + q.toString());
     return;
@@ -102,6 +103,7 @@ _LINK_JS_INNER = r"""
     var n = cur(), o = load(), ch = false;
     if (n.gs && n.gs !== o.gs) { o.gs = n.gs; ch = true; }
     if (n.inv && n.inv !== o.inv) { o.inv = n.inv; ch = true; }
+    if (n.stk && n.stk !== o.stk) { o.stk = n.stk; ch = true; }
     if (ch) save(o);
   }, 1500);
 })();
@@ -328,6 +330,23 @@ TR = {
     ),
     "acc_unit_box": _t("thùng", "cartons", "박스"),
     "acc_c_ppb": _t("PCS/BOX", "PCS/BOX", "PCS/BOX"),
+    "stock_link": _t("Link file tồn kho WH (ton-kho-erp.csv) trên Drive", "WH stock file link (ton-kho-erp.csv) on Drive", "Drive의 WH 재고 파일(ton-kho-erp.csv) 링크"),
+    "stock_help": _t(
+        "Tùy chọn. File CSV tồn kho do tool erp_ton_kho_to_drive.py tải về Drive. Cần cột ProductCode và EndQty.",
+        "Optional. The stock CSV downloaded to Drive by erp_ton_kho_to_drive.py. Needs ProductCode and EndQty columns.",
+        "선택 사항. erp_ton_kho_to_drive.py 가 Drive에 저장한 재고 CSV. ProductCode, EndQty 열이 필요합니다.",
+    ),
+    "stock_connected": _t("Đã kết nối file tồn kho WH • Cập nhật: {t}", "WH stock file connected • Updated: {t}", "WH 재고 파일 연결됨 • 업데이트: {t}"),
+    "stock_loaded": _t(
+        "Tồn kho WH: {rows} dòng • khớp {n} mã hàng trong báo cáo ({q} pcs)",
+        "WH stock: {rows} rows • {n} report items matched ({q} pcs)",
+        "WH 재고: {rows}행 • 보고서 품목 {n}개 일치 ({q} pcs)",
+    ),
+    "stock_missing": _t("File tồn kho thiếu cột: {cols}", "Stock file is missing columns: {cols}", "재고 파일에 열이 없습니다: {cols}"),
+    "diag_stock": _t("File tồn kho WH (Drive)", "WH stock file (Drive)", "WH 재고 파일 (Drive)"),
+    "col_stock": _t("TỒN WH", "WH STOCK", "WH 재고"),
+    "card_stock": _t("Tồn WH", "WH stock", "WH 재고"),
+    "s_stock": _t("Tồn WH", "WH stock", "WH 재고"),
     "acc_dl": _t("Tải Excel báo cáo phụ liệu", "Download accessories Excel", "부자재 보고서 Excel 다운로드"),
     "tab_detail": _t("BÁO CÁO CHI TIẾT XUẤT HÀNG", "SHIPMENT DETAIL REPORT", "출하 상세 보고서"),
     "det_none": _t(
@@ -573,6 +592,7 @@ COLKEY = {
     "ODER CẦN XUẤT": "col_need",
     "THỰC XUẤT": "col_exp",
     "REMAIN": "col_rem",
+    "TỒN WH": "col_stock",
     "Tỷ lệ %": "col_pct",
 }
 TOTAL_MARK = "TỔNG CỘNG"
@@ -785,7 +805,9 @@ st.markdown(
     .item-bar { height: 6px; background: #E2E8F0; border-radius: 999px; margin: 8px 0 7px 0; overflow: hidden; }
     .item-bar > span { display: block; height: 100%; background: var(--tone, #2563EB); border-radius: 999px; }
     .item-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-    .item-grid div { background: #F1F6FE; border-radius: 8px; padding: 4px 2px; }
+    .item-grid div { background: #F1F6FE; border-radius: 8px; padding: 4px 2px; min-width: 0; }
+    .item-grid div.stk { background: #E6F7F1; }
+    .item-grid div.stk b { color: #047857; }
     .item-grid b { display: block; font-size: 14.5px; color: #0F172A; line-height: 1.2; }
     .item-grid small { font-size: 10.5px; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; }
 
@@ -996,17 +1018,20 @@ def pct_row_bg(row):
 
 
 def render_item_cards(df, max_cards=CARDS_STEP):
-    """Thẻ mã hàng theo ĐÚNG thứ tự của df (mặc định = thứ tự trong file gốc)."""
+    """Thẻ mã hàng theo ĐÚNG thứ tự của df (mặc định = thứ tự trong file gốc). Có cột TỒN WH thì thêm ô thứ 4."""
     if df.empty:
         st.info(t("cards_empty"))
         return
     shown = df.head(max_cards)
-    lbl_need, lbl_exp, lbl_rem = t("card_need"), t("card_exp"), t("card_rem")
+    lbl_need, lbl_exp, lbl_rem, lbl_stk = t("card_need"), t("card_exp"), t("card_rem"), t("card_stock")
+    with_stock = "TỒN WH" in shown.columns
+    stocks = shown["TỒN WH"].tolist() if with_stock else [0] * len(shown)
+    n_cells = 4 if with_stock else 3
     parts = []
-    for erp, nm, col, pct_str, need, exp, rem in zip(
+    for erp, nm, col, pct_str, need, exp, rem, stk in zip(
         shown["MÃ ERP"].tolist(), shown["TÊN HÀNG"].tolist(), shown["MÀU SẮC"].tolist(),
         shown["Tỷ lệ %"].tolist(), shown["ODER CẦN XUẤT"].tolist(),
-        shown["THỰC XUẤT"].tolist(), shown["REMAIN"].tolist(),
+        shown["THỰC XUẤT"].tolist(), shown["REMAIN"].tolist(), stocks,
     ):
         pct_str = str(pct_str).strip()
         if pct_str == "-":
@@ -1020,6 +1045,7 @@ def render_item_cards(df, max_cards=CARDS_STEP):
             tone, tone_bg = ("#0EA5E9", "#E0F2FE") if pv > 100 else ("#EC4899", "#FCE7F3")
         name = html.escape(str(nm))
         color = html.escape(str(col))
+        stk_cell = f'<div class="stk"><b>{int(stk):,}</b><small>{lbl_stk}</small></div>' if with_stock else ""
         parts.append(
             f'<div class="item-card" style="--tone:{tone}; --tone-bg:{tone_bg};">'
             f'<div class="item-row">'
@@ -1028,10 +1054,11 @@ def render_item_cards(df, max_cards=CARDS_STEP):
             f'<span class="item-color" title="{color}">{color}</span>'
             f'<span class="item-pct">{pct_str}</span></div>'
             f'<div class="item-bar"><span style="width:{width}%;"></span></div>'
-            f'<div class="item-grid">'
+            f'<div class="item-grid" style="grid-template-columns:repeat({n_cells},1fr);">'
             f'<div><b>{int(need):,}</b><small>{lbl_need}</small></div>'
             f'<div><b>{int(exp):,}</b><small>{lbl_exp}</small></div>'
             f'<div><b>{int(rem):,}</b><small>{lbl_rem}</small></div>'
+            f'{stk_cell}'
             f"</div></div>"
         )
     st.markdown(f'<div class="cards-grid">{"".join(parts)}</div>', unsafe_allow_html=True)
@@ -1708,6 +1735,7 @@ def count_remaining_working_days(year: int, month: int, ref_date: date = None) -
 
 GSHEET_CONFIG_FILE = "gsheet_link.txt"
 INVOICE_CONFIG_FILE = "invoice_link.txt"
+STOCK_CONFIG_FILE = "stock_link.txt"
 DL_TTL = 120    # giây: trong cùng một phiên, file đã tải được giữ 2 phút; MỞ / F5 TRANG luôn tải bản mới nhất
 
 
@@ -1921,6 +1949,45 @@ class InvoiceFormatError(ValueError):
 
 
 INVOICE_COLS = {"itemcode": "ItemCode", "dateinvoice": "DateInvoice", "pcsqty": "PcsQty"}
+STOCK_COLS = {"productcode": "ProductCode", "endqty": "EndQty"}
+
+
+@st.cache_data(show_spinner=False)
+def parse_stock_bytes(file_bytes: bytes):
+    """Đọc báo cáo tồn kho ERP (CSV / Excel): chỉ dùng ProductCode (mã hàng) và EndQty (tồn cuối kỳ).
+    Trả về (bảng [code, qty] đã cộng gộp theo mã, số dòng)."""
+    if file_bytes[:2] == b"PK":
+        raw = pd.read_excel(io.BytesIO(file_bytes), dtype=str).fillna("")
+    else:
+        try:
+            text = file_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = file_bytes.decode("cp1252", errors="replace")
+        raw = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False)
+    names = {re.sub(r"[^a-z0-9]", "", str(c).lower()): c for c in raw.columns}
+    missing = [label for key, label in STOCK_COLS.items() if key not in names]
+    if missing:
+        raise InvoiceFormatError(missing)
+    st_df = pd.DataFrame({
+        "code": raw[names["productcode"]].map(norm_item_code),
+        "qty": pd.to_numeric(raw[names["endqty"]].astype(str).str.replace(",", "", regex=False).str.strip(), errors="coerce"),
+    })
+    st_df = st_df[(st_df["code"] != "") & st_df["qty"].notna()]
+    return st_df.groupby("code", as_index=False)["qty"].sum(), int(len(raw))
+
+
+def stock_for_items(stock_df, df_info):
+    """Tồn WH của từng dòng báo cáo = tổng EndQty của các mã trong ô ERP SW CODE (vd '8970;014652' cộng cả hai mã).
+    Một mã chỉ thuộc về dòng đầu tiên chứa nó (giống cách tính số xuất). Trả về (Series theo chỉ mục df_info, thống kê)."""
+    pairs = (
+        pd.DataFrame({"row": df_info.index, "code": df_info["ERP SW CODE"].map(split_item_codes)})
+        .explode("code").dropna(subset=["code"]).drop_duplicates("code")
+    )
+    in_list = stock_df["code"].isin(set(pairs["code"]))
+    matched = stock_df[in_list].merge(pairs, on="code")
+    per_row = matched.groupby("row")["qty"].sum().reindex(df_info.index).fillna(0.0)
+    return per_row, {"matched_items": int(matched["row"].nunique()), "matched_qty": float(matched["qty"].sum())}
+
 
 
 def norm_item_code(v) -> str:
@@ -2343,6 +2410,7 @@ LANG = lang_code
 SRC_LABEL = {"gs": "src_gs", "file": "src_xlsx"}
 default_url = initial_link("gs", "GSHEET_LINK", GSHEET_CONFIG_FILE)
 _inv_saved = initial_link("inv", "INVOICE_LINK", INVOICE_CONFIG_FILE)
+_stk_saved = initial_link("stk", "STOCK_LINK", STOCK_CONFIG_FILE)
 src_exp = st.sidebar.expander(t("src_exp_title"), expanded=not (default_url and _inv_saved))
 with src_exp:
     st.markdown(f"**{t('src_header')}**")
@@ -2365,6 +2433,10 @@ with src_exp:
     inv_link = st.text_input(
         t("ship_drive_link"), value=_inv_saved,
         placeholder="https://drive.google.com/file/d/.../view", help=t("ship_drive_help"),
+    )
+    stock_link = st.text_input(
+        t("stock_link"), value=_stk_saved,
+        placeholder="https://drive.google.com/file/d/.../view", help=t("stock_help"),
     )
     info_main = st.container()      # dòng trạng thái kết nối (ẩn trong khung này)
     info_inv = st.container()
@@ -2391,9 +2463,17 @@ if inv_link.strip():
         remember_link("inv", INVOICE_CONFIG_FILE, inv_ref, persist=(inv_ref != ref_of(_inv_saved, "drive")))
     else:
         box_inv.warning(t("ship_drive_bad_link"))
+stk_ref = None
+if stock_link.strip():
+    _r = parse_google_link(stock_link, "drive")
+    if _r:
+        stk_ref = f"{_r[0]}:{_r[1]}"
+        remember_link("stk", STOCK_CONFIG_FILE, stk_ref, persist=(stk_ref != ref_of(_stk_saved, "drive")))
+    else:
+        box_inv.warning(t("ship_drive_bad_link"))
 
 # Tải SONG SONG cả hai file (chỉ lần đầu hoặc sau khi bấm "Làm mới"; các thao tác sau dùng bộ nhớ đệm)
-refs = [r for r in (main_ref, inv_ref) if r]
+refs = [r for r in (main_ref, inv_ref, stk_ref) if r]
 fetched = {}
 if refs:
     _first_load = not st.session_state.get("_synced_once")      # phiên mới (mở / F5 trang) -> luôn tải bản mới nhất
@@ -2439,6 +2519,15 @@ if inv_ref:
             if _age is not None and _age >= 3:
                 box_inv.warning(t("ship_drive_old", h=f"{_age:.0f}"))
 
+stk_bytes, stk_updated, stk_md5 = None, "", ""
+if stk_ref:
+    if isinstance(fetched[stk_ref], Exception):
+        _google_error(box_inv, fetched[stk_ref])
+    else:
+        stk_bytes, stk_updated, stk_md5 = fetched[stk_ref]
+        info_inv.caption(t("stock_connected", t=stk_updated))
+
+
 def _diag_line(label, ref, fetched_at, nbytes):
     m = drive_meta(ref)
     parts = [f"**{label}**", f"{t('diag_fetched')}: {fetched_at}", f"{nbytes / 1024:,.0f} KB", f"md5 {m.get('md5', '?')}"]
@@ -2451,13 +2540,15 @@ def _diag_line(label, ref, fetched_at, nbytes):
     return " • ".join(parts)
 
 
-if file_bytes is not None or inv_bytes is not None:
+if file_bytes is not None or inv_bytes is not None or stk_bytes is not None:
     with box_diag:
         st.markdown(f"**{t('diag_title')}**")
         if file_bytes is not None and main_ref:
             st.caption(_diag_line(t("diag_main"), main_ref, last_updated_str, len(file_bytes)))
         if inv_bytes is not None and inv_ref:
             st.caption(_diag_line(t("diag_inv"), inv_ref, inv_updated, len(inv_bytes)))
+        if stk_bytes is not None and stk_ref:
+            st.caption(_diag_line(t("diag_stock"), stk_ref, stk_updated, len(stk_bytes)))
         st.caption(t("diag_hint"))
 
 if file_bytes is not None:
@@ -2486,7 +2577,23 @@ if file_bytes is not None:
     MONTH_ORDER = [m["code"] for m in months]
     MONTH_META = {m["code"]: (m["year"], m["month"]) for m in months}
     # Khoá bộ nhớ đệm: đổi file gốc / file hóa đơn / sheet / ngày hôm nay thì tính lại
-    data_key = f"{main_md5}|{selected_sheet}|{inv_md5}|{today_local().isoformat()}"
+    data_key = f"{main_md5}|{selected_sheet}|{inv_md5}|{stk_md5}|{today_local().isoformat()}"
+
+    # --- TỒN KHO WH: ProductCode (so với ERP SW CODE) · EndQty từ file tồn kho ERP ---
+    has_stock = False
+    df_info["TỒN WH"] = 0.0
+    if stk_bytes is not None:
+        try:
+            _stock_df, _stock_rows = parse_stock_bytes(stk_bytes)
+        except InvoiceFormatError as ie:
+            box_inv.error(t("stock_missing", cols=", ".join(ie.missing)))
+        except Exception as ex:
+            box_inv.error(t("err_format", ex=mask_key(ex)))
+        else:
+            df_info["TỒN WH"], _stk_stats = stock_for_items(_stock_df, df_info)
+            has_stock = True
+            info_inv.caption(t("stock_loaded", rows=f"{_stock_rows:,}", n=_stk_stats["matched_items"],
+                               q=f"{_stk_stats['matched_qty']:,.0f}"))
 
     # --- SỐ XUẤT HÀNG: ItemCode · DateInvoice · PcsQty từ file hóa đơn ERP ---
     df_daily = pd.DataFrame(index=df_info.index)   # cột = ngày xuất (yyyy-mm-dd), dòng = từng mã hàng
@@ -2801,6 +2908,8 @@ if file_bytes is not None:
                     "MÃ ERP", "TÊN HÀNG", "MÀU SẮC", "ODER REMAIN THÁNG TRƯỚC",
                     "ODER THÁNG NÀY", "ODER CẦN XUẤT", "THỰC XUẤT", "REMAIN", "Tỷ lệ %",
                 ]
+                if has_stock:
+                    display_cols.insert(display_cols.index("Tỷ lệ %"), "TỒN WH")
 
                 if table_filter_mode == "remain":
                     df_table_source = df_view[df_view["REMAIN"] > 0].copy().reset_index(drop=True)
@@ -2834,6 +2943,7 @@ if file_bytes is not None:
                 sum_order = table_df["ODER THÁNG NÀY"].sum()
                 sum_need = table_df["ODER CẦN XUẤT"].sum()
                 sum_exp = table_df["THỰC XUẤT"].sum()
+                sum_stock = table_df["TỒN WH"].sum() if has_stock else 0
                 if table_filter_mode == "over":
                     sum_rem = table_df["REMAIN"].sum()
                 else:
@@ -2854,6 +2964,7 @@ if file_bytes is not None:
                     "THỰC XUẤT": sum_exp,
                     "REMAIN": sum_rem,
                     "Tỷ lệ %": sum_pct_str,
+                    **({"TỒN WH": sum_stock} if has_stock else {}),
                 }])
                 table_df_with_total = pd.concat([table_df, total_table_row], ignore_index=True)
 
@@ -2896,7 +3007,8 @@ if file_bytes is not None:
                     f'<span>{t("s_need")}: {int(sum_need):,}</span>'
                     f'<span>{t("s_exp")}: {int(sum_exp):,}</span>'
                     f'<span>{t("s_rem")}: {int(sum_rem):,}</span>'
-                    f'<span>{t("s_rate")}: {sum_pct_str}</span>'
+                    + (f'<span>{t("s_stock")}: {int(sum_stock):,}</span>' if has_stock else "")
+                    + f'<span>{t("s_rate")}: {sum_pct_str}</span>'
                     "</div>"
                     f'<div class="note-small">{t("note_remain")}</div>',
                     unsafe_allow_html=True,
