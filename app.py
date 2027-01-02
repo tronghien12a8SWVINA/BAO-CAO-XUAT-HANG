@@ -81,8 +81,48 @@ _VIS_JS = """
 })();
 </script>
 """ % RELOAD_AFTER_MIN
+# Nhớ link đã nhập NGAY TRONG TRÌNH DUYỆT (localStorage): mở lại app / bấm dấu trang cũ vẫn ra link dùng gần nhất.
+_LINK_JS_INNER = r"""
+(function () {
+  var K = 'bc_links_v1';
+  function cur() { var q = new URLSearchParams(location.search); return {gs: q.get('gs') || '', inv: q.get('inv') || ''}; }
+  function load() { try { return JSON.parse(localStorage.getItem(K) || '{}') || {}; } catch (e) { return {}; } }
+  function save(o) { try { localStorage.setItem(K, JSON.stringify(o)); } catch (e) {} }
+  var c = cur(), sv = load(), last = 0;
+  try { last = parseInt(sessionStorage.getItem('bc_redir') || '0', 10) || 0; } catch (e) {}
+  if (Date.now() - last > 15000 && ((sv.gs && sv.gs !== c.gs) || (sv.inv && sv.inv !== c.inv))) {
+    var q = new URLSearchParams(location.search);
+    if (sv.gs) q.set('gs', sv.gs);
+    if (sv.inv) q.set('inv', sv.inv);
+    try { sessionStorage.setItem('bc_redir', String(Date.now())); } catch (e) {}
+    location.replace(location.pathname + '?' + q.toString());
+    return;
+  }
+  setInterval(function () {
+    var n = cur(), o = load(), ch = false;
+    if (n.gs && n.gs !== o.gs) { o.gs = n.gs; ch = true; }
+    if (n.inv && n.inv !== o.inv) { o.inv = n.inv; ch = true; }
+    if (ch) save(o);
+  }, 1500);
+})();
+"""
+_LINK_JS = """
+<script>
+(function () {
+  try {
+    var P = window.parent, D = P.document;
+    if (P.__bcLinks) { return; }
+    P.__bcLinks = true;
+    var s = D.createElement('script');
+    s.textContent = %s;
+    D.head.appendChild(s);
+  } catch (e) {}
+})();
+</script>
+""" % __import__("json").dumps(_LINK_JS_INNER)
 try:
     import streamlit.components.v1 as _components
+    _components.html(_LINK_JS, height=0)
     _components.html(_VIS_JS, height=0)
 except Exception:
     pass
@@ -1548,15 +1588,14 @@ def canonical_link(ref: str) -> str:
 
 
 def initial_link(qp_key: str, secret_key: str, path: str) -> str:
-    """Link mặc định khi mở app, theo thứ tự ưu tiên bền vững nhất trước:
-    1) Secrets của app (Settings > Secrets)  2) tham số trên địa chỉ trang (?inv=...)  3) file lưu tạm trên máy chủ.
-    File trên máy chủ Streamlit Cloud bị xóa mỗi khi app khởi động lại nên chỉ là phương án cuối."""
-    try:
-        v = str(st.secrets.get(secret_key, "")).strip()
-        if v:
-            return v
-    except Exception:
-        pass
+    """Link mặc định khi mở app. Ưu tiên link NGƯỜI DÙNG NHẬP GẦN NHẤT (lưu trên máy chủ):
+    1) file lưu trên máy chủ - chỉ ghi khi có người THỰC SỰ SỬA link trong ô nhập, nên luôn là bản mới nhất
+       (dấu trang / địa chỉ cũ trên máy khác KHÔNG ghi đè được)
+    2) tham số trên địa chỉ trang (?gs=... / ?inv=...) - dùng khi máy chủ vừa khởi động lại (file mất)
+    3) Secrets của app (Settings > Secrets) - link mặc định cuối cùng."""
+    saved = load_saved_link(path)
+    if saved:
+        return saved
     try:
         v = st.query_params.get(qp_key, "")
         if isinstance(v, list):
@@ -1566,12 +1605,21 @@ def initial_link(qp_key: str, secret_key: str, path: str) -> str:
             return link
     except Exception:
         pass
-    return load_saved_link(path)
+    try:
+        return str(st.secrets.get(secret_key, "")).strip()
+    except Exception:
+        return ""
 
 
-def remember_link(qp_key: str, path: str, ref: str):
-    """Ghi nhớ link vừa nhập: vào file trên máy chủ và vào địa chỉ trang (lưu trang này vào dấu trang để mở lại có sẵn link)."""
-    save_link_to(path, canonical_link(ref))
+def ref_of(link: str, bare_kind: str = "sheet") -> str:
+    r = parse_google_link(link, bare_kind)
+    return f"{r[0]}:{r[1]}" if r else ""
+
+
+def remember_link(qp_key: str, path: str, ref: str, persist: bool = True):
+    """Ghi nhớ link: luôn cập nhật địa chỉ trang; chỉ ghi file máy chủ khi người dùng vừa đổi link (persist=True)."""
+    if persist:
+        save_link_to(path, canonical_link(ref))
     try:
         if st.query_params.get(qp_key, "") != ref:
             st.query_params[qp_key] = ref
@@ -2158,14 +2206,14 @@ if gsheet_url.strip():
     _r = parse_google_link(gsheet_url, "sheet")
     if _r:
         main_ref = f"{_r[0]}:{_r[1]}"
-        remember_link("gs", GSHEET_CONFIG_FILE, main_ref)
+        remember_link("gs", GSHEET_CONFIG_FILE, main_ref, persist=(main_ref != ref_of(default_url, "sheet")))
     else:
         box_main.warning(t("warn_link"))
 if inv_link.strip():
     _r = parse_google_link(inv_link, "drive")
     if _r:
         inv_ref = f"{_r[0]}:{_r[1]}"
-        remember_link("inv", INVOICE_CONFIG_FILE, inv_ref)
+        remember_link("inv", INVOICE_CONFIG_FILE, inv_ref, persist=(inv_ref != ref_of(_inv_saved, "drive")))
     else:
         box_inv.warning(t("ship_drive_bad_link"))
 
