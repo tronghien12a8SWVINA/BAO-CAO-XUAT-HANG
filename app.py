@@ -2858,7 +2858,9 @@ if file_bytes is not None:
 
         st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
 
-        col_table, col_summary = st.columns([2.55, 1.05], gap="medium")
+        # Bảng chính và bảng QUY TRÌNH ĐẶC BIỆT xếp TRÊN - DƯỚI (toàn chiều rộng), không đặt cạnh nhau
+        col_table = st.container()
+        col_summary = st.container()
 
         with col_table:
             with st.container(border=True):
@@ -3014,6 +3016,7 @@ if file_bytes is not None:
                     unsafe_allow_html=True,
                 )
 
+        st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
         with col_summary:
             with st.container(border=True):
                 st.markdown(f"#### {t('special_title')}")
