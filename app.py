@@ -3056,6 +3056,7 @@ if file_bytes is not None:
                     ("HAND SEWWING ODER", r"HAND\s*SEW"),
                     ("EMBROIDERY ODER", r"THÊU|THEU|EMBROIDERY"),
                     ("LOOP ODER", r"LOOP"),
+                    ("ĐÍNH TEM ODER", r"ĐÍNH\s*TEM|DINH\s*TEM"),
                     ("BATH ROBE", r"BATH\s*ROBE"),
                 ]
 
