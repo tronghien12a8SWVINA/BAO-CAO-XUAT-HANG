@@ -332,9 +332,9 @@ TR = {
     "acc_c_ppb": _t("PCS/BOX", "PCS/BOX", "PCS/BOX"),
     "stock_link": _t("Link file tồn kho WH (ton-kho-erp.csv) trên Drive", "WH stock file link (ton-kho-erp.csv) on Drive", "Drive의 WH 재고 파일(ton-kho-erp.csv) 링크"),
     "stock_help": _t(
-        "Tùy chọn. File CSV tồn kho do tool erp_ton_kho_to_drive.py tải về Drive. Cần cột ProductCode và EndQty.",
-        "Optional. The stock CSV downloaded to Drive by erp_ton_kho_to_drive.py. Needs ProductCode and EndQty columns.",
-        "선택 사항. erp_ton_kho_to_drive.py 가 Drive에 저장한 재고 CSV. ProductCode, EndQty 열이 필요합니다.",
+        "Tùy chọn. File CSV tồn kho do tool erp_ton_kho_to_drive.py tải về Drive. Cần cột ItemCode và EndQty.",
+        "Optional. The stock CSV downloaded to Drive by erp_ton_kho_to_drive.py. Needs ItemCode and EndQty columns.",
+        "선택 사항. erp_ton_kho_to_drive.py 가 Drive에 저장한 재고 CSV. ItemCode, EndQty 열이 필요합니다.",
     ),
     "stock_connected": _t("Đã kết nối file tồn kho WH • Cập nhật: {t}", "WH stock file connected • Updated: {t}", "WH 재고 파일 연결됨 • 업데이트: {t}"),
     "stock_loaded": _t(
@@ -1949,12 +1949,12 @@ class InvoiceFormatError(ValueError):
 
 
 INVOICE_COLS = {"itemcode": "ItemCode", "dateinvoice": "DateInvoice", "pcsqty": "PcsQty"}
-STOCK_COLS = {"productcode": "ProductCode", "endqty": "EndQty"}
+STOCK_COLS = {"itemcode": "ItemCode", "endqty": "EndQty"}
 
 
 @st.cache_data(show_spinner=False)
 def parse_stock_bytes(file_bytes: bytes):
-    """Đọc báo cáo tồn kho ERP (CSV / Excel): chỉ dùng ProductCode (mã hàng) và EndQty (tồn cuối kỳ).
+    """Đọc báo cáo tồn kho ERP (CSV / Excel): chỉ dùng ItemCode (mã hàng) và EndQty (tồn cuối kỳ).
     Trả về (bảng [code, qty] đã cộng gộp theo mã, số dòng)."""
     if file_bytes[:2] == b"PK":
         raw = pd.read_excel(io.BytesIO(file_bytes), dtype=str).fillna("")
@@ -1969,7 +1969,7 @@ def parse_stock_bytes(file_bytes: bytes):
     if missing:
         raise InvoiceFormatError(missing)
     st_df = pd.DataFrame({
-        "code": raw[names["productcode"]].map(norm_item_code),
+        "code": raw[names["itemcode"]].map(norm_item_code),
         "qty": pd.to_numeric(raw[names["endqty"]].astype(str).str.replace(",", "", regex=False).str.strip(), errors="coerce"),
     })
     st_df = st_df[(st_df["code"] != "") & st_df["qty"].notna()]
@@ -2579,7 +2579,7 @@ if file_bytes is not None:
     # Khoá bộ nhớ đệm: đổi file gốc / file hóa đơn / sheet / ngày hôm nay thì tính lại
     data_key = f"{main_md5}|{selected_sheet}|{inv_md5}|{stk_md5}|{today_local().isoformat()}"
 
-    # --- TỒN KHO WH: ProductCode (so với ERP SW CODE) · EndQty từ file tồn kho ERP ---
+    # --- TỒN KHO WH: ItemCode (so với ERP SW CODE) · EndQty từ file tồn kho ERP ---
     has_stock = False
     df_info["TỒN WH"] = 0.0
     if stk_bytes is not None:
