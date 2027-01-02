@@ -316,6 +316,18 @@ TR = {
         "완제품 1pcs당 지정된 LABEL / BOX 각 1개를 사용합니다. 쉼표로 구분된 여러 이름은 각각 계산됩니다. "
         "잔여 = 수량 − 출하 (품목별, 음수 제외). 출하는 사이드바에서 선택한 기간 기준입니다.",
     ),
+    "acc_note_box": _t(
+        "BOX tính theo THÙNG: số thùng = số pcs ÷ PCS/BOX của từng mã hàng, làm tròn lên số nguyên (ODER gốc, ODER cần xuất, đã xuất và còn lại đều quy ra thùng).",
+        "BOX is counted in CARTONS: cartons = pcs ÷ PCS/BOX of each item, rounded up to a whole number (order, shipped and remaining are all converted to cartons).",
+        "BOX는 박스 수 기준: 박스 수 = pcs ÷ 품목별 PCS/BOX, 올림 처리 (오더, 출하, 잔여 모두 박스로 환산).",
+    ),
+    "acc_missing_ppb": _t(
+        "{n} mã hàng chưa có số PCS/BOX trong file gốc nên tạm tính 1 pcs = 1 thùng. Hãy bổ sung cột PCS/BOX để số thùng chính xác.",
+        "{n} items have no PCS/BOX in the source file, so 1 pcs = 1 carton is assumed. Please fill in the PCS/BOX column for accurate carton counts.",
+        "{n}개 품목은 원본 파일에 PCS/BOX가 없어 1pcs = 1박스로 임시 계산했습니다. PCS/BOX 열을 채워 주세요.",
+    ),
+    "acc_unit_box": _t("thùng", "cartons", "박스"),
+    "acc_c_ppb": _t("PCS/BOX", "PCS/BOX", "PCS/BOX"),
     "acc_dl": _t("Tải Excel báo cáo phụ liệu", "Download accessories Excel", "부자재 보고서 Excel 다운로드"),
     "tab_detail": _t("BÁO CÁO CHI TIẾT XUẤT HÀNG", "SHIPMENT DETAIL REPORT", "출하 상세 보고서"),
     "det_none": _t(
@@ -1547,21 +1559,34 @@ def split_accessory(v) -> list:
 def accessory_tables(df_calc, basis, unset_label):
     """Tổng hợp theo LABEL và BOX: số lượng cần / đã xuất / còn lại (từng mã hàng không âm).
     basis: 'goc' = ODER gốc tháng này; 'can' = ODER cần xuất (gồm tồn tháng trước).
-    Trả về (bảng LABEL, bảng BOX, bảng chi tiết từng mã hàng đã tách phụ liệu)."""
-    d = df_calc[["MÃ ERP", "TÊN HÀNG", "MÀU SẮC", "LABEL", "BOX", "ODER THÁNG NÀY", "ODER CẦN XUẤT", "THỰC XUẤT"]].copy()
+    LABEL tính theo pcs. BOX tính theo THÙNG = ceil(số pcs / PCS/BOX) của từng mã hàng.
+    Trả về (bảng LABEL, bảng BOX, {loại: bảng chi tiết đã tách phụ liệu}, số mã hàng thiếu PCS/BOX)."""
+    import numpy as np
+    d = df_calc[["MÃ ERP", "TÊN HÀNG", "MÀU SẮC", "LABEL", "BOX", "PCS_BOX",
+                 "ODER THÁNG NÀY", "ODER CẦN XUẤT", "THỰC XUẤT"]].copy()
     d["SL_GOC"] = d["ODER THÁNG NÀY"].clip(lower=0)
     d["SL_CAN"] = d["ODER CẦN XUẤT"].clip(lower=0)
     d["SL_TINH"] = d["SL_GOC"] if basis == "goc" else d["SL_CAN"]
     d["CÒN LẠI"] = (d["SL_TINH"] - d["THỰC XUẤT"]).clip(lower=0)
-    d["ĐÃ TÍNH"] = d["SL_TINH"] - d["CÒN LẠI"]
+    ppb = d["PCS_BOX"].where(d["PCS_BOX"] > 0)
+    d["PPB"] = ppb
+    eff = ppb.fillna(1.0)          # thiếu PCS/BOX: tạm coi 1 pcs = 1 thùng (có cảnh báo)
+    # Số lượng quy ra THÙNG (làm tròn lên từng mã hàng)
+    for src, dst in (("SL_GOC", "TH_GOC"), ("SL_CAN", "TH_CAN"), ("THỰC XUẤT", "TH_XUAT"),
+                     ("SL_TINH", "TH_TINH"), ("CÒN LẠI", "TH_CON")):
+        d[dst] = np.ceil(d[src] / eff)
+    missing = int((ppb.isna() & ((d["SL_TINH"] > 0) | (d["THỰC XUẤT"] > 0)) & (d["BOX"] != "")).sum())
 
-    def group(col):
+    def group(col, units):
+        names = {"goc": "SL_GOC", "can": "SL_CAN", "xuat": "THỰC XUẤT", "tinh": "SL_TINH", "con": "CÒN LẠI"}
+        if units == "box":
+            names = {"goc": "TH_GOC", "can": "TH_CAN", "xuat": "TH_XUAT", "tinh": "TH_TINH", "con": "TH_CON"}
         ex = d.assign(**{col: d[col].map(lambda v: split_accessory(v) or [unset_label])}).explode(col)
         ex["_k"] = ex[col].astype(str).str.casefold()
         disp = ex.groupby("_k")[col].agg(lambda s_: s_.value_counts().index[0])
         g = ex.groupby("_k").agg(
-            items=("MÃ ERP", "count"), goc=("SL_GOC", "sum"), can=("SL_CAN", "sum"),
-            xuat=("THỰC XUẤT", "sum"), tinh=("SL_TINH", "sum"), con=("CÒN LẠI", "sum"),
+            items=("MÃ ERP", "count"), goc=(names["goc"], "sum"), can=(names["can"], "sum"),
+            xuat=(names["xuat"], "sum"), tinh=(names["tinh"], "sum"), con=(names["con"], "sum"),
         ).reset_index()
         g["name"] = g["_k"].map(disp)
         g["pct"] = (1.0 - g["con"] / g["tinh"].where(g["tinh"] > 0)).clip(0, 1).mul(100).fillna(0.0)
@@ -1569,13 +1594,14 @@ def accessory_tables(df_calc, basis, unset_label):
         g = g.sort_values(["con", "tinh"], ascending=False).reset_index(drop=True)
         return g[["_k", "name", "items", "goc", "can", "xuat", "tinh", "con", "pct"]], ex
 
-    g_label, ex_label = group("LABEL")
-    g_box, ex_box = group("BOX")
-    return g_label, g_box, {"LABEL": ex_label, "BOX": ex_box}
+    g_label, ex_label = group("LABEL", "pcs")
+    g_box, ex_box = group("BOX", "box")
+    return g_label, g_box, {"LABEL": ex_label, "BOX": ex_box}, missing
 
 
 def build_accessory_xlsx(g_label, g_box, df_calc, basis, m_code, heads):
-    """File Excel báo cáo phụ liệu: sheet LABEL, sheet BOX, sheet chi tiết từng mã hàng."""
+    """File Excel báo cáo phụ liệu: sheet LABEL (pcs), sheet BOX (thùng), sheet chi tiết từng mã hàng."""
+    import numpy as np
     buf = io.BytesIO()
 
     def fmt_sum(g):
@@ -1584,12 +1610,15 @@ def build_accessory_xlsx(g_label, g_box, df_calc, basis, m_code, heads):
         o.columns = [heads["name"], heads["items"], heads["goc"], heads["can"], heads["done"], heads["rem"], heads["pct"]]
         return o
 
-    det = df_calc[["MÃ ERP", "TÊN HÀNG", "MÀU SẮC", "LABEL", "BOX", "ODER THÁNG NÀY", "ODER CẦN XUẤT", "THỰC XUẤT"]].copy()
+    det = df_calc[["MÃ ERP", "TÊN HÀNG", "MÀU SẮC", "LABEL", "BOX", "PCS_BOX", "ODER THÁNG NÀY", "ODER CẦN XUẤT", "THỰC XUẤT"]].copy()
     q = det["ODER THÁNG NÀY"] if basis == "goc" else det["ODER CẦN XUẤT"]
-    det["CÒN LẠI"] = (q.clip(lower=0) - det["THỰC XUẤT"]).clip(lower=0)
+    det["CÒN LẠI (pcs)"] = (q.clip(lower=0) - det["THỰC XUẤT"]).clip(lower=0)
+    eff = det["PCS_BOX"].where(det["PCS_BOX"] > 0)
+    det["CÒN LẠI (thùng)"] = np.ceil(det["CÒN LẠI (pcs)"] / eff)
+    det = det.rename(columns={"PCS_BOX": "PCS/BOX"})
     with pd.ExcelWriter(buf, engine="openpyxl") as writer:
-        fmt_sum(g_label).to_excel(writer, index=False, sheet_name="LABEL")
-        fmt_sum(g_box).to_excel(writer, index=False, sheet_name="BOX")
+        fmt_sum(g_label).to_excel(writer, index=False, sheet_name="LABEL (pcs)")
+        fmt_sum(g_box).to_excel(writer, index=False, sheet_name="BOX (thùng)")
         det.to_excel(writer, index=False, sheet_name=f"Items_{m_code}"[:31])
         for ws in writer.book.worksheets:
             for col_cells in ws.columns:
@@ -2160,23 +2189,30 @@ def load_and_clean_data(file_bytes: bytes, sheet_name: str, is_csv: bool = False
         df_info["QUY TRÌNH ĐẶC BIỆT"] = ""
         has_special_col = False
 
-    # Cột phụ liệu LABEL / BOX (tìm theo tiêu đề ở 3 dòng đầu; không có thì để trống)
-    def _find_hdr_col(name):
+    # Cột phụ liệu LABEL / BOX / PCS/BOX (tìm theo tiêu đề ở 3 dòng đầu; không có thì để trống)
+    def _find_hdr_col(*names):
+        want = {re.sub(r"\s+", "", n.upper()) for n in names}
         for col_i in range(raw_df.shape[1]):
             for r_i in range(min(3, raw_df.shape[0])):
                 v = raw_df.iloc[r_i, col_i]
-                if isinstance(v, str) and v.strip().upper() == name:
+                if isinstance(v, str) and re.sub(r"\s+", "", v.upper()) in want:
                     return col_i
         return None
 
-    for _nm in ("LABEL", "BOX"):
-        _ci = _find_hdr_col(_nm)
-        if _ci is None:
-            df_info[_nm] = ""
-        else:
-            df_info[_nm] = (
-                data.loc[valid_mask].iloc[:, _ci].fillna("").astype(str).str.strip().reset_index(drop=True)
-            )
+    def _col_text(ci):
+        return data.loc[valid_mask].iloc[:, ci].fillna("").astype(str).str.strip().reset_index(drop=True)
+
+    _ci = _find_hdr_col("LABEL")
+    df_info["LABEL"] = "" if _ci is None else _col_text(_ci)
+    _ci = _find_hdr_col("BOX NAME")
+    if _ci is None:
+        _ci = _find_hdr_col("BOX")
+    df_info["BOX"] = "" if _ci is None else _col_text(_ci)
+    _ci = _find_hdr_col("PCS/BOX", "PCS / BOX", "PCSPERBOX")
+    df_info["PCS_BOX"] = (
+        float("nan") if _ci is None
+        else pd.to_numeric(data.loc[valid_mask].iloc[:, _ci].reset_index(drop=True), errors="coerce")
+    )
 
     num_cols = ["Weight (kg/pcs)", "Fabric Weight", "REMAIN_INIT"]
     for m in month_defs:
@@ -3221,9 +3257,10 @@ if file_bytes is not None:
             if selected_items:
                 _acc_mask &= df_calc["TÊN HÀNG"].isin(selected_items)
             df_acc_src = df_calc[_acc_mask]
-            g_label, g_box, _acc_ex = accessory_tables(df_acc_src, acc_basis, t("acc_unset"))
+            g_label, g_box, _acc_ex, _acc_missing = accessory_tables(df_acc_src, acc_basis, t("acc_unset"))
             g_cur = g_label if acc_kind == "LABEL" else g_box
             kind_txt = t("acc_label") if acc_kind == "LABEL" else t("acc_box")
+            unit_txt = "pcs" if acc_kind == "LABEL" else t("acc_unit_box")
 
             acc_need = float(g_cur["tinh"].sum())
             acc_rem = float(g_cur["con"].sum())
@@ -3238,13 +3275,13 @@ if file_bytes is not None:
                 render_kpi_card(t("acc_kpi_types"), f"{len(g_cur):,}", "", "teal",
                                 t("acc_kpi_types_sub", k=acc_kind, m=m_code))
             with ak2:
-                render_kpi_card(t("acc_kpi_need"), f"{int(acc_need):,}", "pcs", "blue",
+                render_kpi_card(t("acc_kpi_need"), f"{int(acc_need):,}", unit_txt, "blue",
                                 t("acc_kpi_need_sub", b=basis_txt))
             with ak3:
-                render_kpi_card(t("acc_kpi_done"), f"{int(acc_done):,}", "pcs", "green",
+                render_kpi_card(t("acc_kpi_done"), f"{int(acc_done):,}", unit_txt, "green",
                                 t("kpi_exp_sub", p=period_text))
             with ak4:
-                render_kpi_card(t("acc_kpi_rem"), f"{int(acc_rem):,}", "pcs", "amber", t("acc_kpi_rem_sub"))
+                render_kpi_card(t("acc_kpi_rem"), f"{int(acc_rem):,}", unit_txt, "amber", t("acc_kpi_rem_sub"))
             with ak5:
                 render_kpi_card(t("acc_kpi_rate"), f"{acc_rate}%", "", "violet", t("acc_kpi_rate_sub"))
 
@@ -3263,11 +3300,11 @@ if file_bytes is not None:
                         [
                             go.Bar(y=short, x=done_v, orientation="h", name=t("acc_c_done"),
                                    marker_color="#10B981", customdata=top["name"],
-                                   hovertemplate="<b>%{customdata}</b><br>%{x:,.0f} pcs<extra></extra>"),
+                                   hovertemplate="<b>%{customdata}</b><br>%{x:,.0f} " + unit_txt + "<extra></extra>"),
                             go.Bar(y=short, x=top["con"], orientation="h", name=t("acc_c_rem"),
                                    marker_color="#F59E0B", customdata=top["name"],
                                    text=[f"{v:,.0f}" for v in top["con"]], textposition="outside", cliponaxis=False,
-                                   hovertemplate="<b>%{customdata}</b><br>%{x:,.0f} pcs<extra></extra>"),
+                                   hovertemplate="<b>%{customdata}</b><br>%{x:,.0f} " + unit_txt + "<extra></extra>"),
                         ],
                         height=max(300, 34 * len(top) + 90), barmode="stack",
                         margin=dict(t=10, b=10, l=8, r=40),
@@ -3314,6 +3351,10 @@ if file_bytes is not None:
                         unsafe_allow_html=True,
                     )
                 st.caption(t("acc_note"))
+                if acc_kind == "BOX":
+                    st.caption(t("acc_note_box"))
+                    if _acc_missing:
+                        st.warning(t("acc_missing_ppb", n=_acc_missing))
 
             # --- Xem các mã hàng dùng một phụ liệu ---
             if not g_tbl.empty:
@@ -3325,11 +3366,19 @@ if file_bytes is not None:
                     sub = ex_k[ex_k["_k"] == _key]
                     sub = sub[(sub["SL_TINH"] > 0) | (sub["THỰC XUẤT"] > 0)]
                     st.markdown(f"**{t('acc_detail_title', n=len(sub))}**")
-                    sub_tbl = pd.DataFrame({
-                        t("col_erp"): sub["MÃ ERP"], t("col_item"): sub["TÊN HÀNG"], t("col_color"): sub["MÀU SẮC"],
-                        cn["acc_c_goc"]: sub["SL_GOC"], cn["acc_c_can"]: sub["SL_CAN"],
-                        cn["acc_c_done"]: sub["THỰC XUẤT"], cn["acc_c_rem"]: sub["CÒN LẠI"],
-                    }).sort_values(cn["acc_c_rem"], ascending=False)
+                    _is_box = acc_kind == "BOX"
+                    _cg, _cc, _cd, _cr = (
+                        ("TH_GOC", "TH_CAN", "TH_XUAT", "TH_CON") if _is_box
+                        else ("SL_GOC", "SL_CAN", "THỰC XUẤT", "CÒN LẠI")
+                    )
+                    _cols = {t("col_erp"): sub["MÃ ERP"], t("col_item"): sub["TÊN HÀNG"], t("col_color"): sub["MÀU SẮC"]}
+                    if _is_box:
+                        _cols[t("acc_c_ppb")] = sub["PPB"]
+                    _cols.update({
+                        cn["acc_c_goc"]: sub[_cg], cn["acc_c_can"]: sub[_cc],
+                        cn["acc_c_done"]: sub[_cd], cn["acc_c_rem"]: sub[_cr],
+                    })
+                    sub_tbl = pd.DataFrame(_cols).sort_values(cn["acc_c_rem"], ascending=False)
                     st.markdown(html_table(sub_tbl, max_height=360), unsafe_allow_html=True)
 
             st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
